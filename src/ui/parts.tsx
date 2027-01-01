@@ -148,7 +148,7 @@ export function Chips<T extends string>({ id, value, onChange, items }: { id: st
 }
 
 /** 점수와 이유. 기사 창과 재보기 화면이 함께 쓴다 */
-export function Breakdown({ title, a, children }: { title: string; /** 이미 잰 기사. 수집기의 언어 모델이 낸 값을 그대로 쓴다 */ a?: Article; children?: ReactNode }) {
+export function Breakdown({ title, a, children }: { title: string; /** 언어 모델이 이미 낸 값. 없으면 낱말 엔진으로 잰다 */ a?: { p: number; l?: number }; children?: ReactNode }) {
   const r = useMemo(() => {
     const q = score(title); if (!a) return q
     // 낱말로 설명되는 만큼과 언어 모델이 낸 값의 차이는 '문맥'으로 따로 밝힌다

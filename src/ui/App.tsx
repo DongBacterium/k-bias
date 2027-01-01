@@ -5,6 +5,7 @@ import { EVEN, LEAN_EVAL, sideOf } from '../engine/lean.ts'
 import type { Article, Issue } from '../engine/types.ts'
 import { parseTitle } from '../engine/normalize.ts'
 import { ago, applyNext, dots, isNative, refresh, SECTIONS, shareBase, tilts, usePolling, useStore, useView, type View } from './data.ts'
+import { useFine } from './fine.ts'
 import { ArticleRow, Breakdown, Chips, glue, haptic, Icon, IssueRow, Marked, Pct, PUSH, Seg, SPRING, Strip, Tap, Tilt, tiltText, useTick } from './parts.tsx'
 import { back, go, replace, usePath } from './router.ts'
 
@@ -265,7 +266,7 @@ function Check({ v, init }: { v: View; init: string }) {
   const url = /^https?:\/\/\S+$/.test(t.trim()) ? t.trim() : ''
   const hit = url ? v.feed.articles.find((a) => a.u.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0] === url.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0]) : null
   const text = (hit ? hit.t : url ? '' : t).trim(), ready = text.replace(/\s/g, '').length >= 6
-  const near = useMemo(() => similar(v, text), [v, text])
+  const near = useMemo(() => similar(v, text), [v, text]), known = hit ?? v.feed.articles.find((x) => x.t === text), own = useFine(ready && !known ? text : '')
   return (
     <div className="page">
       <h1 className="solo">제목을 넣으면<br />바로 재 드려요</h1>
@@ -275,7 +276,7 @@ function Check({ v, init }: { v: View; init: string }) {
       </div>
       {!t && <div className="samples"><p className="note">예시로 먼저 볼까요?</p>{SAMPLES.map((s) => <Tap key={s} className="card smp" onClick={() => setT(s)}>{s}</Tap>)}</div>}
       <AnimatePresence mode="popLayout">
-        {ready && <motion.div key="res" className="card res" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={SPRING}><Breakdown title={text} a={hit ?? v.feed.articles.find((x) => x.t === text)} /></motion.div>}
+        {ready && (known || own.ready) && <motion.div key="res" className="card res" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={SPRING}><Breakdown title={text} a={known ?? own.fine} /></motion.div>}
       </AnimatePresence>
       {near.length > 0 && <><h2>{ready ? '비슷한 기사' : '찾은 기사'}</h2><div className="list">{near.map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div></>}
       {url && !hit && <div className="empty"><b>이 주소의 기사는 아직 없어요</b><p>기사 제목을 복사해 넣으면 바로 잴 수 있어요.</p></div>}
