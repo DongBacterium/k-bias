@@ -24,7 +24,7 @@ def predict(A, B=None):
     return p
 held = np.array([], int)
 if pair:
-    D = json.load(open('lean_data.json')); tr = D['train']; A, B, y = [r['a'] for r in tr], [r['b'] for r in tr], np.array([r['y'] for r in tr], float); w = np.ones(len(A)); idx = np.arange(len(A)); EP = 8
+    D = json.load(open('lean_data.json')); tr = D['train']; A, B, y = [r['a'] for r in tr], [r['b'] for r in tr], np.array([r['y'] for r in tr], float); w = np.ones(len(A)); idx = np.arange(len(A)); EP = 5 if big else 6
     S = [set(r['t'][i:i + 2] for i in range(len(r['t']) - 1)) for r in tr]; g = list(range(len(tr)))
     def find(a):
         while g[a] != a: a = g[a]
