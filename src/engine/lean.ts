@@ -117,8 +117,8 @@ function bigrams(s: string): string[] {
 const M = model as unknown as { f: Lean; g: Lean; eval: Record<string, number> }
 export const LEAN_EVAL = M.eval
 export const LEAN_ID = Object.values(M.g).reduce((a, b) => a + Math.abs(b), 0).toFixed(1)
-/** 모델이 낸 값(−2~2)을 화면의 −97~97로 바꾼다. 살짝 기울면 35, 뚜렷하면 75 */
-export const leanPct = (v: number) => Math.sign(v) * Math.round(Math.min(97, Math.abs(v) <= 1 ? 35 * Math.abs(v) : 35 + 40 * (Math.abs(v) - 1)))
+/** 모델이 낸 값(−2~2)을 화면의 −97~97로 바꾼다. 살짝 기울면 40, 뚜렷하면 80 */
+export const leanPct = (v: number) => Math.sign(v) * Math.round(Math.min(97, 40 * Math.abs(v)))
 /** 이 안쪽은 치우침이 거의 없다고 본다 */
 export const EVEN = 15
 export type Side = 'L' | 'M' | 'R'

@@ -148,8 +148,13 @@ export function Chips<T extends string>({ id, value, onChange, items }: { id: st
 }
 
 /** 점수와 이유. 기사 창과 재보기 화면이 함께 쓴다 */
-export function Breakdown({ title, l: given, children }: { title: string; l?: number; children?: ReactNode }) {
-  const r = useMemo(() => score(title), [title]), l = useMemo(() => given ?? lean(title), [given, title]), why = useMemo(() => (l === null ? [] : leanWhy(title, l)), [title, l])
+export function Breakdown({ title, a, children }: { title: string; /** 이미 잰 기사. 수집기의 언어 모델이 낸 값을 그대로 쓴다 */ a?: Article; children?: ReactNode }) {
+  const r = useMemo(() => {
+    const q = score(title); if (!a) return q
+    // 낱말로 설명되는 만큼과 언어 모델이 낸 값의 차이는 '문맥'으로 따로 밝힌다
+    const d = a.p - q.pct, reasons = Math.abs(d) < 3 ? q.reasons : [...q.reasons, { key: 'context' as const, points: d, name: '문맥', desc: d > 0 ? '낱말만으로는 드러나지 않지만, 제목 전체의 뜻에서 해석이 더 느껴져요.' : '눈에 띄는 낱말이 있어도, 제목 전체로 보면 사실 전달에 가까워요.', words: [] as string[] }].sort((x, y) => y.points - x.points)
+    return { ...q, pct: a.p, level: levelOf(a.p), reasons }
+  }, [title, a]), l = useMemo(() => (a ? a.l ?? null : lean(title)), [a, title]), why = useMemo(() => (l === null ? [] : leanWhy(title, l)), [title, l])
   const L = LEVELS[r.level], max = Math.max(12, ...r.reasons.map((x) => Math.abs(x.points)))
   return (
     <>

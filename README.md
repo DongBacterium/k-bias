@@ -1,9 +1,11 @@
 # K-BIAS
 
-여러 언론사의 새 기사를 모아, 제목이 사실 위에 해석을 얼마나 얹었는지(프레이밍)를 %로 보여 주는 중립 뉴스입니다.
+여러 언론사의 새 기사를 모아, 제목이 사실 위에 해석을 얼마나 얹었는지(프레이밍)와 정치 제목이 좌우 어느 쪽에 유리하게 읽히는지를 %로 보여 주는 중립 뉴스입니다.
 
 - 웹: https://dongbacterium.github.io/k-bias/
-- 점수는 언론사 이름을 보지 않고 문장만으로 계산합니다. 보수·진보 딱지를 붙이지 않습니다.
+- 점수는 언론사 이름을 보지 않고 제목만으로 계산합니다.
+- 좌편향·우편향은 국내 정치 제목만 잽니다. 두 진영의 이름을 맞바꾸면 크기는 같고 방향만 바뀌도록 만들었고, `tests/lean.test.ts`가 매번 확인합니다.
+- 채점 기준은 사람 전문가가 아니라 AI가 제목을 읽고 정한 것입니다. 기준이 된 제목과 점수는 `research`에 모두 공개합니다.
 - 제목과 원문 링크만 싣고 기사 본문은 싣지 않습니다.
 
 ## 구조
@@ -11,9 +13,9 @@
 | 폴더 | 하는 일 |
 | --- | --- |
 | `src/engine` | 점수 엔진. 브라우저와 수집기가 같은 코드를 씁니다 |
-| `collector` | 언론사 RSS 수집, 점수 계산, 같은 사건 묶기 |
+| `collector` | 언론사 RSS 수집, 큰 언어 모델 채점, 같은 사건 묶기 |
 | `research` | 채점 기준 데이터와 학습·평가 코드 |
-| `.github/workflows` | 10분 간격 수집과 배포 |
+| `.github/workflows` | 7분 간격 수집과 배포. 한 번 끝나면 다음 실행을 스스로 부릅니다 |
 
 ## 실행
 
@@ -22,7 +24,8 @@ npm install
 npm run dev                          # 화면
 node collector/run.ts public/data    # 뉴스 수집 (설치 없이 실행 가능)
 npm test
-research/run.sh --save ../src/engine/model.json   # 점수 모델 다시 학습
+research/run.sh --save ../src/engine/model.json        # 프레이밍 모델 다시 학습
+research/lean.sh --save ../src/engine/lean_model.json  # 좌우 모델 다시 학습
 ```
 
 ## 쓴 자료

@@ -246,6 +246,12 @@ function News({ v }: { v: View }) {
   )
 }
 
+/** 넣은 글과 겹치는 낱말이 많은 기사. 짧게 넣으면 검색처럼 쓸 수 있다 */
+const grams2 = (s: string) => { const t = s.replace(/[^가-힣A-Za-z0-9一-龥]/g, ''), o = new Set<string>(); for (let i = 0; i + 2 <= t.length; i++) o.add(t.slice(i, i + 2)); return o }
+function similar(v: View, text: string): Article[] {
+  const q = grams2(text); if (q.size < 1) return []
+  return v.feed.articles.flatMap((a) => { if (a.t === text) return []; const g = grams2(a.t); let k = 0; for (const x of q) if (g.has(x)) k++; const s = k / q.size; return s >= (q.size <= 4 ? 1 : 0.42) ? [{ a, s }] : [] }).sort((x, y) => y.s - x.s || y.a.d - x.a.d).slice(0, 8).map((x) => x.a)
+}
 const SAMPLES = ['시의회, 버스요금 200원 인상안 의결', '결국 터졌다…버스요금 폭탄에 서민만 피눈물', '국민의힘 "민주당, 민생 외면한 폭주"', '민주당 "국민의힘, 민생 외면한 폭주"']
 function Check({ v, init }: { v: View; init: string }) {
   const [t, setT] = useState(init), ta = useRef<HTMLTextAreaElement>(null)
@@ -254,17 +260,19 @@ function Check({ v, init }: { v: View; init: string }) {
   const url = /^https?:\/\/\S+$/.test(t.trim()) ? t.trim() : ''
   const hit = url ? v.feed.articles.find((a) => a.u.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0] === url.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0]) : null
   const text = (hit ? hit.t : url ? '' : t).trim(), ready = text.replace(/\s/g, '').length >= 6
+  const near = useMemo(() => similar(v, text), [v, text])
   return (
     <div className="page">
       <h1 className="solo">제목을 넣으면<br />바로 재 드려요</h1>
       <div className="card inp">
-        <textarea id="headline" ref={ta} rows={2} maxLength={200} value={t} placeholder="기사 제목을 붙여넣어 주세요" aria-label="기사 제목" onChange={(e) => setT(e.target.value.replace(/\n/g, ' '))} />
+        <textarea id="headline" ref={ta} rows={2} maxLength={200} value={t} placeholder="기사 제목이나 찾을 말을 넣어 주세요" aria-label="기사 제목이나 찾을 말" onChange={(e) => setT(e.target.value.replace(/\n/g, ' '))} />
         {t && <Tap scale={0.85} className="ib clr" aria-label="지우기" onClick={() => { setT(''); ta.current?.focus() }}>{Icon.x}</Tap>}
       </div>
       {!t && <div className="samples"><p className="note">예시로 먼저 볼까요?</p>{SAMPLES.map((s) => <Tap key={s} className="card smp" onClick={() => setT(s)}>{s}</Tap>)}</div>}
       <AnimatePresence mode="popLayout">
-        {ready && <motion.div key="res" className="card res" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={SPRING}><Breakdown title={text} /></motion.div>}
+        {ready && <motion.div key="res" className="card res" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={SPRING}><Breakdown title={text} a={hit ?? v.feed.articles.find((x) => x.t === text)} /></motion.div>}
       </AnimatePresence>
+      {near.length > 0 && <><h2>{ready ? '비슷한 기사' : '찾은 기사'}</h2><div className="list">{near.map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div></>}
       {url && !hit && <div className="empty"><b>이 주소의 기사는 아직 없어요</b><p>기사 제목을 복사해 넣으면 바로 잴 수 있어요.</p></div>}
       <p className="note foot">넣은 글은 이 기기에서만 계산하고 어디에도 보내지 않아요.</p>
     </div>
@@ -364,7 +372,7 @@ function ArticleSheet({ v, a }: { v: View; a: Article }) {
   return (
     <>
       <p className="src">{name}<i />{ago(a.d)}{a.k && <><i />의견 글</>}</p>
-      <Breakdown title={a.t} l={a.l}>
+      <Breakdown title={a.t} a={a}>
         <div className="acts"><a className="btn tap" href={a.u} target="_blank" rel="noopener noreferrer" onClick={() => haptic('medium')}>원문 읽기</a><Tap className="btn sub" onClick={() => share(`${a.t}\n${name} · 프레이밍 ${a.p}%${a.l !== undefined ? ` · 좌우 ${tiltText(a.l)}` : ''}`, `/a/${a.i}`)}>공유하기</Tap></div>
         {alt && <><h3>같은 사건을 더 담백하게 쓴 제목</h3><div className="list in"><ArticleRow v={v} a={alt} /></div></>}
       </Breakdown>
