@@ -1,0 +1,136 @@
+/**
+ * 뉴스를 모아 점수를 매기고 사이트용 JSON을 만든다. 의존성이 없어 설치 없이 node로 바로 실행한다.
+ * node collector/run.ts <출력 폴더> [--fixture pool.jsonl]
+ */
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { OUTLETS, type Section } from './feeds.ts'
+import { getFeed, parseFeed, type RawItem } from './fetch.ts'
+import { score } from '../src/engine/score.ts'
+import { cluster } from '../src/engine/cluster.ts'
+import { parseTitle, decode } from '../src/engine/normalize.ts'
+import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
+
+const out = process.argv[2] ?? 'public/data'
+const fx = process.argv.indexOf('--fixture')
+mkdirSync(out, { recursive: true })
+const KEEP_H = 48, MAX_PER_OUTLET = 220
+const read = <T>(f: string): T | null => { try { return existsSync(`${out}/${f}`) ? JSON.parse(readFileSync(`${out}/${f}`, 'utf8')) as T : null } catch { return null } }
+const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 9)
+let now = Date.now()
+
+type Item = RawItem & { outlet: string }
+const items: Item[] = []
+const status: Status = { at: now, feeds: [] }
+
+if (fx > 0) {
+  const MAP: Record<string, Section> = { politics: 'politics', economy: 'economy', society: 'society', international: 'world' }
+  for (const l of readFileSync(process.argv[fx + 1], 'utf8').trim().split('\n')) {
+    const r = JSON.parse(l); const c = r.cats.map((x: string) => MAP[x]).find(Boolean)
+    if (c) items.push({ outlet: r.pub, title: decode(r.title), url: r.url, date: Date.parse(r.date), body: decode(r.body), section: c })
+  }
+  now = Math.max(...items.map((i) => i.date).filter((d) => d < Date.now()))
+} else {
+  const jobs = OUTLETS.flatMap((o) => o.feeds.map(([s, u]) => ({ o: o.id, s, u })))
+  let k = 0
+  await Promise.all(Array.from({ length: 16 }, async () => {
+    while (k < jobs.length) {
+      const j = jobs[k++], t0 = Date.now()
+      try {
+        const got = parseFeed(await getFeed(j.u), j.s)
+        for (const g of got) items.push({ ...g, outlet: j.o })
+        status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(got.length ? {} : { e: '기사 없음' }) })
+      } catch (e) {
+        const er = e as Error & { cause?: { code?: string } }
+        status.feeds.push({ o: j.o, u: j.u, ok: false, n: 0, ms: Date.now() - t0, e: String(er.cause?.code ?? er.message).slice(0, 80) })
+      }
+    }
+  }))
+}
+
+// 요약문은 묶기에만 쓰고 공개 파일에는 싣지 않는다. 다음 실행을 위해 낱말 지문만 남긴다.
+const prev = read<Feed>('feed.json')
+const bodies = new Map<string, string>()
+const byId = new Map<string, Article>()
+const seenTitle = new Map<string, string>()
+const keyT = (o: string, t: string) => `${o}|${parseTitle(t).clean.replace(/[^가-힣A-Za-z0-9]/g, '')}`
+const cut = now - KEEP_H * 3600e3
+for (const a of prev?.articles ?? []) if (a.d > cut) { byId.set(a.i, a); seenTitle.set(keyT(a.o, a.t), a.i) }
+
+const SEC_RANK: Record<Section, number> = { politics: 3, world: 3, economy: 2, society: 2, all: 0 }
+const fresh: string[] = []
+for (const it of items) {
+  let d = it.date
+  if (!Number.isFinite(d)) d = now
+  if (d > now + 10 * 60e3) d = now           // 미래 시각으로 내려오는 기사(예약 발행·시간대 오류)
+  if (d < cut) continue
+  const i = hash(it.outlet + it.url.replace(/[?&](utm_[^&]+|ref=[^&]+|plink=[^&]+|cooper=[^&]+)/g, ''))
+  const kt = keyT(it.outlet, it.title)
+  const same = byId.get(i) ?? byId.get(seenTitle.get(kt) ?? '')
+  if (same) {
+    if (it.body) bodies.set(same.i, it.body)
+    if (SEC_RANK[it.section] > SEC_RANK[same.s]) same.s = it.section
+    if (same.i === i && same.t !== it.title) { const r = score(it.title); same.t = it.title; same.p = r.pct; if (r.breaking) same.b = 1 }
+    continue
+  }
+  const r = score(it.title)
+  if (r.kind === 'ad' || r.kind === 'notice' || r.kind === 'photo') continue
+  const a: Article = { i, o: it.outlet, t: it.title, u: it.url, d, p: r.pct, s: it.section, f: now }
+  if (r.breaking) a.b = 1
+  if (r.exclusive) a.x = 1
+  if (r.kind === 'opinion') a.k = 'opinion'
+  byId.set(i, a); seenTitle.set(kt, i); if (it.body) bodies.set(i, it.body); fresh.push(i)
+}
+// 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
+for (const a of byId.values()) a.p = score(a.t).pct
+
+const per = new Map<string, number>()
+const articles = [...byId.values()].sort((a, b) => b.d - a.d).filter((a) => { const n = (per.get(a.o) ?? 0) + 1; per.set(a.o, n); return n <= MAX_PER_OUTLET })
+
+const docs = articles.filter((a) => a.k !== 'opinion').map((a) => ({ id: a.i, outlet: a.o, title: parseTitle(a.t).clean, body: bodies.get(a.i), date: a.d }))
+const median = (x: number[]) => { const s = [...x].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) }
+const art = new Map(articles.map((a) => [a.i, a]))
+const issues: Issue[] = []
+for (const c of cluster(docs)) {
+  const A = c.map((d) => art.get(d.id)!)
+  const outs = new Set(A.map((a) => a.o))
+  if (outs.size < 2) continue
+  // 언론사마다 한 표: 여러 번 쓴 곳이 전체를 끌고 가지 않게 한다
+  const one = [...outs].map((o) => median(A.filter((a) => a.o === o).map((a) => a.p)))
+  const pick = [...A].sort((x, y) => x.p + Math.abs(x.t.length - 34) * 0.25 + (x.t.length < 16 ? 12 : 0) - (y.p + Math.abs(y.t.length - 34) * 0.25 + (y.t.length < 16 ? 12 : 0)))[0]
+  const sec = new Map<Section, number>(); for (const a of A) if (a.s !== 'all') sec.set(a.s, (sec.get(a.s) ?? 0) + 1)
+  const s = [...sec].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'all'
+  const words = new Map<string, Set<string>>()
+  for (const a of A) for (const w of parseTitle(a.t).clean.split(/[^가-힣A-Za-z0-9.%]+/)) { const u = w.replace(/(에서|으로|까지|부터|은|는|이|가|을|를|의|에|도|로|와|과)$/, ''); if (u.length >= 2) { let z = words.get(u); if (!z) words.set(u, (z = new Set())); z.add(a.o) } }
+  const w = [...words].filter(([, z]) => z.size >= Math.max(2, outs.size * 0.5)).sort((a, b) => b[1].size - a[1].size).slice(0, 6).map(([k]) => k)
+  issues.push({ id: hash(A.map((a) => a.i).sort()[0]), h: parseTitle(pick.t).clean, ho: pick.o, s, a: A.map((a) => a.i), n: outs.size, lo: Math.min(...one), md: median(one), hi: Math.max(...one), d: Math.max(...A.map((a) => a.d)), w })
+}
+issues.sort((a, b) => b.d - a.d)
+// 이슈 주소가 실행할 때마다 바뀌지 않도록, 기사 절반 이상이 겹치면 예전 번호를 이어 쓴다
+const old = new Map<string, string>(); for (const x of prev?.issues ?? []) for (const a of x.a) old.set(a, x.id)
+const used = new Set<string>()
+for (const x of [...issues].sort((a, b) => b.a.length - a.a.length)) {
+  const v = new Map<string, number>(); for (const a of x.a) { const o = old.get(a); if (o) v.set(o, (v.get(o) ?? 0) + 1) }
+  const b = [...v].sort((p, q) => q[1] - p[1]).find(([id]) => !used.has(id)); if (b) x.id = b[0]
+  used.add(x.id)
+}
+
+const outlets: Feed['outlets'] = {}
+for (const o of OUTLETS) if (articles.some((a) => a.o === o.id)) outlets[o.id] = { name: o.name, type: o.type, home: o.home }
+const feed: Feed = { v: 1, at: now, outlets, articles, issues }
+
+const daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
+for (const i of fresh) {
+  const a = art.get(i); if (!a || a.k === 'opinion') continue
+  const day = new Date(a.d + 9 * 3600e3).toISOString().slice(0, 10)
+  const r = ((daily.days[day] ??= {})[a.o] ??= [0, 0, 0, 0, 0, 0])
+  r[0]++; r[1] += a.p; r[2 + score(a.t).level]++
+}
+for (const d of Object.keys(daily.days).sort().slice(0, -30)) delete daily.days[d]
+
+writeFileSync(`${out}/feed.json`, JSON.stringify(feed))
+writeFileSync(`${out}/daily.json`, JSON.stringify(daily))
+if (fx < 0) writeFileSync(`${out}/status.json`, JSON.stringify(status))
+const ok = status.feeds.filter((f) => f.ok).length
+console.log(`기사 ${articles.length} (새로 ${fresh.length}), 이슈 ${issues.length}, 언론사 ${Object.keys(outlets).length}, 피드 ${ok}/${status.feeds.length}`)
+if (fx < 0 && ok === 0) { console.error('모든 피드가 실패했어요'); process.exit(1) }

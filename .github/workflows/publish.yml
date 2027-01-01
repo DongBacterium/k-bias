@@ -1,0 +1,46 @@
+name: 뉴스 수집과 배포
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '7,17,27,37,47,57 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages, path: site }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: 시험
+        if: github.event_name != 'schedule'
+        run: node --test 'tests/*.test.ts'
+      - name: 화면 빌드
+        if: github.event_name != 'schedule' && hashFiles('vite.config.ts') != ''
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          mkdir -p keep && [ -d site/data ] && cp -r site/data keep/ || true
+          find site -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r dist/. site/
+          [ -d keep/data ] && rm -rf site/data && cp -r keep/data site/ || true
+          touch site/.nojekyll
+      - name: 뉴스 수집
+        run: node collector/run.ts site/data
+      - name: 올리기
+        working-directory: site
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan next
+          git add -A
+          git commit -qm "뉴스 갱신 $(date -u +%FT%TZ)"
+          git push -f origin next:gh-pages
