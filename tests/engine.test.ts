@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { score } from '../src/engine/score.ts'
 import { decode, parseTitle } from '../src/engine/normalize.ts'
 import { cluster } from '../src/engine/cluster.ts'
@@ -39,13 +40,14 @@ test('점수는 1~99 정수이고 이유를 함께 준다', () => {
   assert.ok(score('여야, 민생 볼모로 치킨게임').reasons.some((r) => r.points > 5 && r.words.length))
 })
 test('같은 사건만 묶는다', () => {
-  const d = (id: string, outlet: string, title: string, h = 0) => ({ id, outlet, title, date: 1e12 + h * 3600e3 })
-  const c = cluster([
-    d('1', 'a', '트럼프, 캐나다산 자동차 관세 35%로 인상'), d('2', 'b', '캐나다 車관세 35%로 올린 트럼프', 1), d('3', 'c', '서울 아파트 전셋값 98주 만에 상승세 멈췄다'),
-    d('4', 'd', '서울 아파트 전셋값, 98주만에 상승 멈춰', 2), d('5', 'e', '프로야구 개막전 일정 발표'),
-  ])
-  const g = c.map((x) => x.map((y) => y.id).sort().join('')).sort()
-  assert.deepEqual(g, ['12', '34', '5'])
+  // 실제 제목 500개 사이에 넣고 확인한다
+  const bg = readFileSync(new URL('../research/labels.jsonl', import.meta.url), 'utf8').trim().split('\n').slice(0, 500).map((l) => JSON.parse(l))
+  const d = (id: string, outlet: string, title: string, h = 0) => ({ id, outlet, title, date: Date.UTC(2027, 0, 1) + h * 3600e3 })
+  const c = cluster([...bg.map((r) => ({ id: r.id, outlet: 'bg', title: r.title, date: Date.parse(r.date) })),
+    d('1', 'a', '국회, 반려동물 등록제 개정안 본회의 통과'), d('2', 'b', '반려동물 등록제 개정안, 국회 본회의 통과했다', 1),
+    d('3', 'c', '프로야구 개막전 3월 27일 잠실서 열린다'), d('4', 'd', '프로야구 개막전 잠실 확정…3월 27일', 2)])
+  const of = (id: string) => c.findIndex((x) => x.some((y) => y.id === id))
+  assert.equal(of('1'), of('2')); assert.equal(of('3'), of('4')); assert.notEqual(of('1'), of('3'))
 })
 test('RSS와 날짜를 읽는다', () => {
   assert.equal(parseDate('2027-01-01 09:00:00'), Date.UTC(2027, 0, 1, 0))

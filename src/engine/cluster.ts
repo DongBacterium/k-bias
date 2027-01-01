@@ -12,7 +12,7 @@ export function tokens(title: string, body = ''): Map<string, number> {
   const put = (s: string, w: number) => {
     for (const [re, to] of ABBR) s = s.replace(re, to)
     for (const raw of s.split(/[^가-힣A-Za-z0-9.%一-龥]+/)) {
-      let t = raw.toLowerCase().replace(/^\.+|\.+$/g, '')
+      let t = raw.toLowerCase().replace(/^\.+|\.+$/g, '').replace(/([0-9%])(으로|로|은|는|이|가|을|를|에|의|도)$/, '$1')
       if (t.length < 2) continue
       if (/^[가-힣]{3,}$/.test(t)) { const u = t.replace(JOSA, ''); if (u.length >= 2) t = u }
       const k = STOP.has(t) ? 0.15 : 1
