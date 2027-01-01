@@ -1,0 +1,30 @@
+name: 좌우 모델 학습
+on:
+  push:
+    branches: [lean2]
+permissions:
+  contents: read
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        task: [lean]
+        model: [base]
+        run: [f0, f1, f2, f3, f4, s0, s1, s2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scikit-learn scipy onnx onnxruntime
+      - working-directory: research
+        run: |
+          mkdir -p o
+          python big.py ${{ matrix.task }} klue/roberta-${{ matrix.model }} ${{ matrix.run }} o
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.task }}-${{ matrix.model }}-${{ matrix.run }}", path: research/o }

@@ -48,7 +48,7 @@ for ep in range(EP):
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.); opt.step(); sch.step(); opt.zero_grad(); tot += loss.item() * len(j)
     print(tag, ep, round((tot / len(order)) ** .5, 4), flush=True)
 if pair:
-    P = lambda k: predict([r['a'] for r in D[k]], [r['b'] for r in D[k]]); res = dict(held=held, ph=predict([A[i] for i in held], [B[i] for i in held]) if len(held) else [], test=P('test'), pool=P('pool'))
+    P = lambda k: predict([r['a'] for r in D[k]], [r['b'] for r in D[k]]); res = dict(held=held, ph=predict([A[i] for i in held], [B[i] for i in held]) if len(held) else [], test=P('test'), test2=P('test2'), pool=P('pool'))
 else: te = load('t/test.jsonl'); res = dict(test=predict([r['clean'] for r in te]), pool=predict([r['clean'] for r in pool]))
 if run[0] == 's' and not (pair and big):
     import onnxruntime as ort; from onnxruntime.quantization import quantize_dynamic, QuantType
