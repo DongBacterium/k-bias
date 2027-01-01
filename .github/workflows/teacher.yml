@@ -1,4 +1,4 @@
-name: 큰 모델로 채점
+name: 큰 모델 학습
 on:
   push:
     branches: [research]
@@ -7,28 +7,33 @@ permissions:
 jobs:
   learn:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 200
     strategy:
       fail-fast: false
+      max-parallel: 17
       matrix:
-        model: [klue/roberta-base, klue/roberta-large]
+        task: [lean]
+        model: [base, large]
         run: [f0, f1, f2, f3, f4, s0, s1, s2]
+        include:
+          - { task: frame, model: base, run: s0 }
+          - { task: frame, model: base, run: s1 }
+          - { task: frame, model: large, run: s0 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scikit-learn scipy
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scikit-learn scipy onnx onnxruntime
       - working-directory: research
         run: |
           mkdir -p t o
           for f in train:labels test:test pool:pool; do node features.ts ${f#*:}.jsonl t/${f%:*}.jsonl; done
-          M=${{ matrix.model }}; python teacher.py $M ${{ matrix.run }} o/${M##*-}-${{ matrix.run }}.npz
-      - id: n
-        run: M=${{ matrix.model }}; echo "n=${M##*-}-${{ matrix.run }}" >> $GITHUB_OUTPUT
+          git fetch -q --depth 1 origin teacher-out && git -C .. archive FETCH_HEAD o | tar x -C /tmp && mv /tmp/o teacher && ls teacher
+          python big.py ${{ matrix.task }} klue/roberta-${{ matrix.model }} ${{ matrix.run }} o
       - uses: actions/upload-artifact@v4
-        with: { name: "${{ steps.n.outputs.n }}", path: research/o }
+        with: { name: "${{ matrix.task }}-${{ matrix.model }}-${{ matrix.run }}", path: research/o }
   save:
     needs: learn
     if: always()
@@ -37,6 +42,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: o, merge-multiple: true }
-      - run: |
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          ls -la o
+          gh release view model >/dev/null 2>&1 || gh release create model --title '채점용 언어 모델' --notes 'KLUE-RoBERTa(CC BY-SA 4.0)를 이 저장소의 채점 자료로 추가 학습한 모델. 수집기가 내려받아 쓴다.' --latest=false
+          gh release upload model o/*.onnx o/*.json o/tok/vocab.txt --clobber
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git checkout --orphan teacher-out; git rm -rqf .; git add o; git commit -qm '채점 결과'; git push -f origin teacher-out
+          mkdir k && cp o/*.npz o/*.json k/
+          git checkout -q --orphan big-out; git rm -rqf .; git add k; git commit -qm '학습 결과'; git push -qf origin big-out
