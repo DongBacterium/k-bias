@@ -4,15 +4,17 @@
  * 두 진영의 자리를 맞바꾸면 값의 부호만 바뀐다(같은 표현이면 어느 쪽이든 같은 크기).
  */
 import model from './lean_model.json' with { type: 'json' }
-import { ACTORS, ISSUES, type Camp, type Role } from './actors.ts'
+import { ACTORS, ISSUES, rulingOn, type Camp, type Role } from './actors.ts'
 import { extract } from './features.ts'
 import { parseTitle } from './normalize.ts'
 export interface Mention { camp: Camp; role: Role; start: number; end: number; text: string }
 const RULES = [...ACTORS, ...ISSUES].map(([camp, role, re]) => ({ camp, role, re: new RegExp(re, 'g') }))
-export function mentions(t: string): Mention[] {
-  const out: Mention[] = []
-  for (const { camp, role, re } of RULES) for (const m of t.matchAll(re)) {
+/** day는 기사 날짜(YYYY-MM-DD). 없으면 지금 */
+export function mentions(t: string, day?: string): Mention[] {
+  const out: Mention[] = [], G = rulingOn(day)
+  for (const { camp: c, role, re } of RULES) for (const m of t.matchAll(re)) {
     if (!m[0]) continue
+    const camp: Camp = c === 'G' ? G : c === 'O' ? (G === 'L' ? 'R' : 'L') : c
     const s = m.index, e = s + m[0].trimEnd().length
     if (!out.some((x) => s < x.end && e > x.start)) out.push({ camp, role, start: s, end: e, text: t.slice(s, e) })
   }
@@ -24,8 +26,8 @@ const ABROAD = /(美|미국|트럼프|공화당|바이든|백악관|러시아|�
 const COMMON = /^(이수정|김재원|김용태|박정훈|이성윤|김영진|한민수|신동욱|김은혜|김병기|박지원|김기현|조정훈|김영훈|김종훈|이기인|송언석|박용진)$/
 const POLITICS = /의원|대표|장관|총리|탄핵|대통령|국회|총선|대선|보선|지지율|정치|정권|출마|공천|최고위|시장|지사|윤리위|검찰|특검|여야|[민주혁신진보의]당|국힘|국민의힘|당내|당권|民|與|野|李|曺|헌재|필리버스터|필버/
 const GENERIC = /^(金|韓|文|대통령|민주|여당|야당|야권|여권|보수|당정|민주당)$/
-export function political(t: string): Mention[] {
-  const m = mentions(t).filter((x) => !COMMON.test(x.text) || POLITICS.test(t))
+export function political(t: string, day?: string): Mention[] {
+  const m = mentions(t, day).filter((x) => !COMMON.test(x.text) || POLITICS.test(t))
   if (!m.length || (ABROAD.test(t) && !m.some((x) => x.role !== 'issue' && !GENERIC.test(x.text)))) return []
   return m.some((x) => x.role !== 'issue') || m.length > 1 || /탄핵|공소 ?취소|필리버스터|국민배당/.test(t) ? m : []
 }
@@ -40,17 +42,17 @@ const NAME: Record<Camp, Record<Role, string>> = {
   L: { party: '민주당', person: '민주당 의원', president: '민주당 대통령', group: '민주당 측', issue: '민주당 쟁점' },
   R: { party: '국민의힘', person: '국민의힘 의원', president: '국민의힘 대통령', group: '국민의힘 측', issue: '국민의힘 쟁점' },
 }
-export function mask(title: string, flip = false): string {
+export function mask(title: string, flip = false, day?: string): string {
   const t = parseTitle(title).clean; let o = '', p = 0
-  for (const m of political(t)) { o += t.slice(p, m.start) + NAME[flip ? (m.camp === 'L' ? 'R' : 'L') : m.camp][m.role]; p = m.end }
+  for (const m of political(t, day)) { o += t.slice(p, m.start) + NAME[flip ? (m.camp === 'L' ? 'R' : 'L') : m.camp][m.role]; p = m.end }
   return o + t.slice(p)
 }
 export type Lean = Record<string, number>
 export interface LeanX { m: Mention[]; f: Lean; clean: string }
 
 /** flip은 두 진영을 맞바꿔 계산한다. 시험에서 부호만 바뀌는지 확인할 때 쓴다 */
-export function leanFeatures(title: string, flip = false): LeanX {
-  const t = parseTitle(title).clean, m = political(t).map((x) => (flip ? { ...x, camp: x.camp === 'L' ? 'R' as const : 'L' as const } : x)), f: Lean = {}
+export function leanFeatures(title: string, flip = false, day?: string): LeanX {
+  const t = parseTitle(title).clean, m = political(t, day).map((x) => (flip ? { ...x, camp: x.camp === 'L' ? 'R' as const : 'L' as const } : x)), f: Lean = {}
   if (!m.length) return { m, f, clean: t }
   const sg = (x: Mention) => (x.camp === 'R' ? 1 : -1)
   const add = (k: string, v: number) => { if (v) f[k] = (f[k] ?? 0) + v }
@@ -120,14 +122,14 @@ export const LEAN_ID = Object.values(M.g).reduce((a, b) => a + Math.abs(b), 0).t
 /** 모델이 낸 값(−2~2)을 화면의 −97~97로 바꾼다. 살짝 기울면 40, 뚜렷하면 80 */
 export const leanPct = (v: number) => Math.sign(v) * Math.round(Math.min(97, 40 * Math.abs(v)))
 /** 이 안쪽은 치우침이 거의 없다고 본다 */
-export const EVEN = 15
+export const EVEN = 20
 export type Side = 'L' | 'M' | 'R'
 export const sideOf = (p: number): Side => (p >= EVEN ? 'R' : p <= -EVEN ? 'L' : 'M')
 export const SIDE = { L: '좌편향', M: '치우침 거의 없음', R: '우편향' } as const
 
 /** −는 진보 진영(좌), +는 보수 진영(우)에 유리하게 읽힌다. 국내 정치 제목이 아니면 null */
-export function lean(title: string, flip = false): number | null {
-  const { m, f } = leanFeatures(title, flip)
+export function lean(title: string, flip = false, day?: string): number | null {
+  const { m, f } = leanFeatures(title, flip, day)
   if (!m.length) return null
   const k = Object.keys(f); let a = 0, g = 0
   for (const x of k) { if (M.f[x] !== undefined) a += M.f[x] * f[x]; else g += (M.g[x] ?? 0) * f[x] }

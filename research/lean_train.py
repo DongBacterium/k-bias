@@ -30,9 +30,9 @@ def fit(X, y, lam): return X.T @ np.linalg.solve(X @ X.T + lam * np.eye(len(X)),
 def report(y, p):
     nz = y != 0; d = lambda q, t: np.where(q > t, 1, np.where(q < -t, -1, 0)); best = max((np.mean(d(p, t) == np.sign(y)), t) for t in np.arange(.1, 1, .05))
     return dict(rho=round(spearmanr(y, p)[0], 3), sign=round(np.mean(np.sign(p[nz]) == np.sign(y[nz])), 3), sign2=round(np.mean(np.sign(p[abs(y) == 2]) == np.sign(y[abs(y) == 2])), 3), acc3=round(best[0], 3), t=round(best[1], 2), base=round(np.mean(~nz), 3), mae=round(np.mean(abs(y - p)), 3))
-MINDF, GS, LAM = 2, 4, 10
+MINDF, GS, LAM = 3, 3, 20
 def auc(y, p): return float(np.mean([(a > b) + .5 * (a == b) for a in p[y] for b in p[~y]]))
-def final(y, p, T=.375):
+def final(y, p, T=.5):
     """화면에 나가는 기준(±T 안쪽은 치우침 없음)으로 본 정확도"""
     c = np.where(p > T, 1, np.where(p < -T, -1, 0)); s = np.sign(y)
     return dict(n=len(y), right=round(auc(s > 0, p), 3), left=round(auc(s < 0, -p), 3), said=round(float(np.mean(c != 0)), 3), ok=round(float(np.mean(c[c != 0] == s[c != 0])), 3), wrong=round(float(np.mean(c[c != 0] == -s[c != 0])), 3), pair=round(auc2(s, p), 3), same=round(float(np.mean(c == s)), 3))

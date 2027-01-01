@@ -2,4 +2,4 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { leanFeatures, mask } from '../src/engine/lean.ts'
 const [, , a, b] = process.argv
-writeFileSync(b, readFileSync(a, 'utf8').trim().split('\n').map((l) => { const r = JSON.parse(l), x = leanFeatures(r.title); return JSON.stringify({ title: r.title, clean: x.clean, lean: r.lean, n: x.m.length, a: mask(r.title), b: mask(r.title, true), f: x.f }) }).join('\n'))
+writeFileSync(b, readFileSync(a, 'utf8').trim().split('\n').map((l) => { const r = JSON.parse(l), x = leanFeatures(r.title, false, r.d); return JSON.stringify({ title: r.title, clean: x.clean, d: r.d, lean: r.lean, n: x.m.length, a: mask(r.title, false, r.d), b: mask(r.title, true, r.d), f: x.f }) }).join('\n'))

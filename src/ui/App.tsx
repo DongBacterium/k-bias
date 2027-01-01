@@ -383,7 +383,7 @@ function ArticleSheet({ v, a }: { v: View; a: Article }) {
 }
 
 function About({ wide, v }: { wide: boolean; v: View }) {
-  const e = MODEL_EVAL
+  const { frame: e, lean: le } = v.feed.e ?? { frame: MODEL_EVAL as Record<string, number>, lean: LEAN_EVAL }
   return (
     <><Bar wide={wide} title="어떻게 재나요" />
       <div className="page prose">
@@ -395,12 +395,12 @@ function About({ wide, v }: { wide: boolean; v: View }) {
         <h2>이런 표현이 프레이밍을 움직여요</h2>
         <ul className="plainlist">{[['평가하는 말', '꼼수, 강행, 볼모처럼 잘잘못을 먼저 정하는 말'], ['감정을 건드리는 말', '충격, 공포, 피눈물처럼 느낌을 앞세우는 말'], ['싸움으로 그리는 말', '맹공, 내홍처럼 의견 차이를 전투로 바꾸는 말'], ['부풀리는 비유', '폭탄, 늪처럼 크기를 키우는 말'], ['따옴표에 실은 주장', '한쪽 주장만 그대로 옮긴 제목'], ['궁금증을 낚는 말', '핵심을 숨기고 누르게 하는 말']].map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul>
         <h2>중립을 지키려고 이렇게 해요</h2>
-        <ul className="plainlist"><li><b>언론사 이름을 가리고 재요</b><span>점수 계산에는 제목만 들어가요.</span></li><li><b>좌우에 같은 자를 대요</b><span>두 진영의 이름을 맞바꾸면 크기는 같고 방향만 바뀌게 만들었고, 제목 600여 개로 매번 확인해요.</span></li><li><b>정당 색을 피했어요</b><span>화면 색이 어느 쪽으로도 읽히지 않게 했어요.</span></li><li><b>한 언론사에 한 표만 줘요</b><span>이슈 점수는 언론사별 가운데 값으로 내요.</span></li></ul>
+        <ul className="plainlist"><li><b>언론사 이름을 가리고 재요</b><span>점수 계산에는 제목만 들어가요.</span></li><li><b>좌우에 같은 자를 대요</b><span>두 진영의 이름을 맞바꾸면 크기는 같고 방향만 바뀌게 만들었고, 제목 1,600여 개로 매번 확인해요.</span></li><li><b>정당 색을 피했어요</b><span>화면 색이 어느 쪽으로도 읽히지 않게 했어요.</span></li><li><b>한 언론사에 한 표만 줘요</b><span>이슈 점수는 언론사별 가운데 값으로 내요.</span></li></ul>
         <h2>얼마나 정확한가요?</h2>
         <p>실제 기사 제목 {((e.train ?? 0) + (e.n ?? 0)).toLocaleString()}개를 언론사를 가린 채 AI가 6단계로 읽고 기준을 만들었어요. {e.n ? `그중 학습에 쓰지 않은 ${e.n}개로 확인했어요.` : '지금은 새로 들어온 기사로 시험지를 다시 만들고 있어요.'}</p>
         {e.n ? <div className="stats"><div><b>{Math.round((e.within1 ?? 0) * 100)}%</b><span>6단계 중 한 단계 안으로 맞힌 비율</span></div><div><b>{Math.round((e.auc2 ?? 0) * 100)}%</b><span>두 제목 중 해석을 얹은 쪽을 맞힌 비율</span></div><div><b>±{Math.round(e.mae ?? 0)}%p</b><span>평균 오차</span></div></div> : null}
-        {LEAN_EVAL.n ? <><p>좌우는 정치 제목 {(LEAN_EVAL.train + LEAN_EVAL.n).toLocaleString()}개로 만들고, 그중 따로 떼어 둔 {LEAN_EVAL.n}개로 확인했어요.</p>
-          <div className="stats"><div><b>{Math.round(LEAN_EVAL.pair * 100)}%</b><span>좌편향과 우편향 제목을 나란히 두고 방향을 맞힌 비율</span></div><div><b>{Math.round(LEAN_EVAL.ok * 100)}%</b><span>기울었다고 말했을 때 맞은 비율. 나머지는 거의 다 중간인 제목이에요</span></div><div><b>{Math.round(LEAN_EVAL.wrong * 100)}%</b><span>방향을 거꾸로 말한 비율</span></div></div></> : null}
+        {le.n ? <><p>좌우는 정치 제목 {(le.train + le.n).toLocaleString()}개로 만들고, 그중 따로 떼어 둔 {le.n}개로 확인했어요.</p>
+          <div className="stats"><div><b>{Math.round(le.pair * 100)}%</b><span>좌편향과 우편향 제목을 나란히 두고 방향을 맞힌 비율</span></div><div><b>{Math.round(le.ok * 100)}%</b><span>기울었다고 말했을 때 맞은 비율. 나머지는 거의 다 중간인 제목이에요</span></div><div><b>{Math.round(le.wrong * 100)}%</b><span>방향을 거꾸로 말한 비율</span></div></div></> : null}
         <p>사람 전문가가 검증한 값은 아직 아니에요. 그래서 몇 %p 차이보다는 나란히 놓고 비교하는 데 쓰는 게 좋아요.</p>
         <h2>이런 건 못 재요</h2>
         <ul className="plainlist"><li><b>사실 여부</b><span>담백한 제목도 틀릴 수 있어요.</span></li><li><b>빠진 내용</b><span>무엇을 쓰지 않았는지는 제목만으로 알 수 없어요.</span></li><li><b>비꼬는 말</b><span>반어나 말장난은 자주 놓쳐요.</span></li></ul>

@@ -2,17 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { lean, leanFeatures, mentions, political } from '../src/engine/lean.ts'
-const rows = ['lean', 'lean_test'].flatMap((f) => readFileSync(`research/${f}.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { title: string; lean: number }))
+const rows = ['lean', 'lean_test', 'lean_test2'].flatMap((f) => readFileSync(`research/${f}.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { title: string; lean: number; d?: string }))
 
 test('두 진영을 맞바꾸면 모든 제목에서 크기는 같고 방향만 바뀐다', () => {
   let n = 0
-  for (const { title } of rows) { const a = lean(title), b = lean(title, true); if (a === null) continue; n++; assert.equal(a + b!, 0, title) }
-  assert.ok(n > 600)
+  for (const { title, d } of rows) { const a = lean(title, false, d), b = lean(title, true, d); if (a === null) continue; n++; assert.equal(a + b!, 0, title) }
+  assert.ok(n > 1600)
 })
 test('이름만 서로 바꾼 제목도 방향이 바뀐다', () => {
   for (const [a, b] of [['국민의힘 "민주당 폭주, 국민이 심판할 것"', '민주당 "국민의힘 폭주, 국민이 심판할 것"'], ['장동혁 "김민석 대표 사퇴해야"', '김민석 "장동혁 대표 사퇴해야"'], ['민주당 내홍 격화…지도부 책임론', '국민의힘 내홍 격화…지도부 책임론']]) {
     const x = lean(a)!, y = lean(b)!; assert.ok(x > 0 && y < 0 && Math.abs(x + y) <= 1, `${a} ${x} / ${b} ${y}`)
   }
+})
+test('여당과 야당은 기사가 나온 날의 정부를 따른다', () => {
+  const c = (d?: string) => mentions('여당 지도부 회의', d).map((m) => m.camp).join('')
+  assert.equal(c('2023-05-01'), 'R'); assert.equal(c('2026-05-01'), 'L'); assert.equal(c(), 'L')
 })
 test('국내 정치 제목이 아니면 방향을 매기지 않는다', () => {
   for (const t of ['삼성전자, 4분기 영업이익 12조', '美 민주당, 국경 예산안 반대', '제주대 총학생회장 사상 첫 탄핵', '부산 앞바다서 어선 전복…2명 구조', '스위스 대통령 취임…임기 1년']) assert.equal(lean(t), null, t)

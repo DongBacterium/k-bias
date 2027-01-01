@@ -6,7 +6,12 @@ import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { leanPct, mask } from '../src/engine/lean.ts'
 import { parseTitle } from '../src/engine/normalize.ts'
-import cfg from './big.json' with { type: 'json' }
+import { MODEL_EVAL, score } from '../src/engine/score.ts'
+import type { Evals } from '../src/engine/types.ts'
+import json from './big.json' with { type: 'json' }
+
+/** frame이 없으면 프레이밍은 가벼운 엔진이 잰다 */
+const cfg = json as { id: string; frame?: string; lean: string; pad: number; eval?: Partial<Evals> }
 
 /** BERT 방식 토큰 나누기. 파이썬 쪽과 같은 번호가 나오는지 tests/big.test.ts에서 확인한다 */
 export function tokenizer(vocab: string) {
@@ -37,13 +42,13 @@ export function tokenizer(vocab: string) {
   }
 }
 
-export interface Big { id: string; score(titles: string[]): Promise<{ p: number; l: number | null }[]> }
+export interface Big { id: string; eval: Evals; score(titles: string[]): Promise<{ p: number; l: number | null }[]> }
 export async function loadBig(dir: string | undefined): Promise<Big | null> {
-  if (!dir || ![cfg.frame, cfg.lean, 'vocab.txt'].every((f) => existsSync(`${dir}/${f}`))) return null
+  if (!dir || ![cfg.frame, cfg.lean, 'vocab.txt'].every((f) => !f || existsSync(`${dir}/${f}`))) return null
   try {
     const ort = createRequire(`${dir}/`)('onnxruntime-node')
     const open = (f: string) => ort.InferenceSession.create(`${dir}/${f}`, { intraOpNumThreads: 4 })
-    const [frame, lean] = [await open(cfg.frame), await open(cfg.lean)], enc = tokenizer(readFileSync(`${dir}/vocab.txt`, 'utf8'))
+    const [frame, lean] = [cfg.frame ? await open(cfg.frame) : null, await open(cfg.lean)], enc = tokenizer(readFileSync(`${dir}/vocab.txt`, 'utf8'))
     const run = async (s: unknown, texts: string[]): Promise<number[]> => {
       const ids = texts.map((t) => enc(t)), order = ids.map((_, i) => i).sort((a, b) => ids[a].length - ids[b].length), out = new Array<number>(texts.length)
       for (let k = 0; k < order.length; k += 16) {
@@ -55,11 +60,11 @@ export async function loadBig(dir: string | undefined): Promise<Big | null> {
       return out
     }
     return {
-      id: cfg.id,
+      id: cfg.id, eval: { frame: cfg.eval?.frame ?? MODEL_EVAL, lean: cfg.eval?.lean ?? {} },
       async score(titles) {
-        const P = await run(frame, titles.map((t) => parseTitle(t).clean)), A = titles.map((t) => mask(t)), B = titles.map((t) => mask(t, true)), pol = titles.flatMap((_, i) => (A[i] === B[i] ? [] : [i]))
+        const P = frame ? (await run(frame, titles.map((t) => parseTitle(t).clean))).map((x) => Math.min(97, Math.max(1, Math.round(100 / (1 + Math.exp(-x)))))) : titles.map((t) => score(t).pct), A = titles.map((t) => mask(t)), B = titles.map((t) => mask(t, true)), pol = titles.flatMap((_, i) => (A[i] === B[i] ? [] : [i]))
         const a = await run(lean, pol.map((i) => A[i])), b = await run(lean, pol.map((i) => B[i])), L = new Map(pol.map((i, k) => [i, leanPct(2 * Math.tanh((a[k] - b[k]) / 2))]))
-        return titles.map((_, i) => ({ p: Math.min(97, Math.max(1, Math.round(100 / (1 + Math.exp(-P[i]))))), l: L.get(i) ?? null }))
+        return titles.map((_, i) => ({ p: P[i], l: L.get(i) ?? null }))
       },
     }
   } catch (e) { console.warn('큰 모델을 읽지 못해 가벼운 엔진을 써요:', String(e).slice(0, 200)); return null }

@@ -8,8 +8,8 @@ import { OUTLETS, type Section } from './feeds.ts'
 import { loadBig } from './big.ts'
 import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
 import { hint, learn, leisure } from './section.ts'
-import { levelOf, MODEL_ID, score } from '../src/engine/score.ts'
-import { lean, LEAN_ID, sideOf } from '../src/engine/lean.ts'
+import { levelOf, MODEL_EVAL, MODEL_ID, score } from '../src/engine/score.ts'
+import { lean, LEAN_EVAL, LEAN_ID, sideOf } from '../src/engine/lean.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
@@ -146,7 +146,7 @@ for (const x of [...issues].sort((a, b) => b.a.length - a.a.length)) {
 
 const outlets: Feed['outlets'] = {}
 for (const o of OUTLETS) if (articles.some((a) => a.o === o.id)) outlets[o.id] = { name: o.name, type: o.type, home: o.home }
-const feed: Feed = { v: 1, at: now, m: engine, outlets, articles, issues }
+const feed: Feed = { v: 1, at: now, m: engine, e: big?.eval ?? { frame: MODEL_EVAL, lean: LEAN_EVAL }, outlets, articles, issues }
 
 let daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
 const count = (a: Article) => {
