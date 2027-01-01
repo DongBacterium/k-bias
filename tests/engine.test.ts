@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { score } from '../src/engine/score.ts'
 import { decode, parseTitle } from '../src/engine/normalize.ts'
 import { cluster } from '../src/engine/cluster.ts'
-import { parseDate, parseFeed } from '../collector/fetch.ts'
+import { parseDate, parseFeed, robotsAllows } from '../collector/fetch.ts'
 
 test('깨진 엔티티를 복구한다', () => {
   assert.equal(decode('박용진 quot;우리보다 낫구나quot;hellip;'), '박용진 "우리보다 낫구나"…')
@@ -55,4 +55,19 @@ test('RSS와 날짜를 읽는다', () => {
   assert.equal(parseDate('20270101090000'), Date.UTC(2027, 0, 1, 0))
   const x = parseFeed('<rss><channel><item><title><![CDATA[여야 합의 & 통과]]></title><link>https://e.com/1?a=1&amp;b=2</link><pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate></item></channel></rss>', 'politics')
   assert.deepEqual([x.length, x[0].title, x[0].url], [1, '여야 합의 & 통과', 'https://e.com/1?a=1&b=2'])
+})
+test('robots.txt 규칙을 지킨다', () => {
+  const t = 'User-agent: Googlebot\nAllow: /\n\nUser-agent: *\nDisallow: /\nAllow: /sitemap/\n\nUser-agent: GPTBot\nDisallow: /'
+  assert.equal(robotsAllows(t, '/sitemap/latest'), true); assert.equal(robotsAllows(t, '/article/1'), false)
+  assert.equal(robotsAllows('User-agent: *\nDisallow: /admin\n', '/rss/a.xml'), true); assert.equal(robotsAllows('', '/x'), true)
+  assert.equal(robotsAllows('User-agent: Yeti\nUser-agent: *\nDisallow: /', '/x'), false)
+})
+test('뉴스 사이트맵을 읽는다', () => {
+  const x = parseFeed('<?xml version="1.0"?><urlset xmlns="a"><url><loc>https://e.com/1</loc><news:news><news:title>국회 본회의 통과</news:title><news:publication_date>2027-01-01T09:00:00+09:00</news:publication_date></news:news></url></urlset>', 'all')
+  assert.deepEqual([x.length, x[0].title, x[0].date], [1, '국회 본회의 통과', Date.UTC(2027, 0, 1, 0)])
+})
+test('달을 숫자로 적은 날짜와 날짜 없는 피드를 읽는다', () => {
+  assert.equal(parseDate('Fri, 01 01 2027 22:34:18 +0900'), Date.UTC(2027, 0, 1, 13, 34, 18))
+  const [a] = parseFeed('<item><title>국방장관 첫 지휘비행 나서</title><description><![CDATA[<img src=https://e.com/2027/0101/53_1798795657615.jpg>]]></description><link>https://e.com/1</link></item>', 'politics')
+  assert.equal(a.date, 1798795657615)
 })

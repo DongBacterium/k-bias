@@ -307,13 +307,13 @@ function About({ wide, v }: { wide: boolean; v: View }) {
         <h2>중립을 지키려고 이렇게 해요</h2>
         <ul className="plainlist"><li><b>언론사 이름을 가리고 재요</b><span>점수 계산에는 제목만 들어가요.</span></li><li><b>보수·진보 딱지를 붙이지 않아요</b><span>같은 표현이면 누구를 다루든 같은 기준으로 재요.</span></li><li><b>정당 색을 피했어요</b><span>화면 색이 어느 쪽으로도 읽히지 않게 했어요.</span></li><li><b>한 언론사에 한 표만 줘요</b><span>이슈 점수는 언론사별 가운데 값으로 내요.</span></li></ul>
         <h2>얼마나 정확한가요?</h2>
-        <p>실제 기사 제목 {(e.train ?? 0) + (e.n ?? 0)}개를 언론사를 가린 채 AI가 6단계로 읽고 기준을 만들었어요. 그중 학습에 쓰지 않은 {e.n}개로 확인했어요.</p>
-        <div className="stats"><div><b>{Math.round((e.within1 ?? 0) * 100)}%</b><span>6단계 중 한 단계 안으로 맞힌 비율</span></div><div><b>{Math.round((e.auc2 ?? 0) * 100)}%</b><span>두 제목 중 해석을 얹은 쪽을 맞힌 비율</span></div><div><b>±{Math.round(e.mae ?? 0)}%p</b><span>평균 오차</span></div></div>
+        <p>실제 기사 제목 {((e.train ?? 0) + (e.n ?? 0)).toLocaleString()}개를 언론사를 가린 채 AI가 6단계로 읽고 기준을 만들었어요. {e.n ? `그중 학습에 쓰지 않은 ${e.n}개로 확인했어요.` : '지금은 새로 들어온 기사로 시험지를 다시 만들고 있어요.'}</p>
+        {e.n ? <div className="stats"><div><b>{Math.round((e.within1 ?? 0) * 100)}%</b><span>6단계 중 한 단계 안으로 맞힌 비율</span></div><div><b>{Math.round((e.auc2 ?? 0) * 100)}%</b><span>두 제목 중 해석을 얹은 쪽을 맞힌 비율</span></div><div><b>±{Math.round(e.mae ?? 0)}%p</b><span>평균 오차</span></div></div> : null}
         <p>사람 전문가가 검증한 값은 아직 아니에요. 그래서 몇 %p 차이보다는 나란히 놓고 비교하는 데 쓰는 게 좋아요.</p>
         <h2>이런 건 못 재요</h2>
         <ul className="plainlist"><li><b>사실 여부</b><span>담백한 제목도 틀릴 수 있어요.</span></li><li><b>빠진 내용</b><span>무엇을 쓰지 않았는지는 제목만으로 알 수 없어요.</span></li><li><b>비꼬는 말</b><span>반어나 말장난은 자주 놓쳐요.</span></li></ul>
         <h2>어디서 가져오나요?</h2>
-        <p>{Object.values(v.feed.outlets).map((o) => o.name).join(', ')}이 공개한 RSS에서 제목과 링크를 가져와요. 기사 본문은 싣지 않고 원문으로 연결해 드려요.</p>
+        <p>{Object.values(v.feed.outlets).map((o) => o.name).join(', ')}이 공개한 RSS와 뉴스 사이트맵에서 제목과 링크를 가져와요. 기사 본문은 싣지 않고 원문으로 연결해 드려요.</p>
       </div></>
   )
 }

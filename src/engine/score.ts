@@ -21,6 +21,10 @@ export const levelOf = (p: number): Level => (p >= 65 ? 3 : p >= 45 ? 2 : p >= 2
 const QK = new Set(['q', 'qStance', 'qBare', 'qStanceBare', 'qLoud', 'qShare', 'scare', 'q_weak', 'q_strong'])
 const PK = new Set(['ask', 'askEnd', 'bang', 'trail', 'ellipsis'])
 
+/** 표현이 여러 개 겹쳐도 99%로 몰리지 않게 높은 점수를 완만하게 누른다. research/train.py와 같은 식 */
+const CAP = 60
+export const squash = (x: number) => Math.min(97, Math.max(1, x > CAP ? CAP + (97 - CAP) * (1 - Math.exp(-(x - CAP) / (97 - CAP))) : x))
+
 export function score(title: string): Result {
   const { parsed, hits, f } = extract(title)
   const part: Partial<Record<ReasonKey, number>> = {}
@@ -38,7 +42,7 @@ export function score(title: string): Result {
   g /= Math.sqrt(Math.max(1, gs.length))
   sum += g
   part.ngram = (part.ngram ?? 0) + g
-  const pct = Math.round(Math.min(99, Math.max(1, sum)))
+  const pct = Math.round(squash(sum))
   const reasons: Reason[] = []
   for (const [k, v] of Object.entries(part) as [ReasonKey, number][]) {
     if (Math.abs(v) < 1.5) continue

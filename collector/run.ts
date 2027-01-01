@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { OUTLETS, type Section } from './feeds.ts'
-import { getFeed, parseFeed, type RawItem } from './fetch.ts'
+import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
 import { score } from '../src/engine/score.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
@@ -14,6 +14,8 @@ import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts
 const out = process.argv[2] ?? 'public/data'
 const fx = process.argv.indexOf('--fixture')
 mkdirSync(out, { recursive: true })
+/** 한국 시각에 GMT라고 적어 보내는 피드 */
+const KST_AS_GMT = new Set(['https://rss.nocutnews.co.kr/nocutnews.xml'])
 const KEEP_H = 48, MAX_PER_OUTLET = 220
 const read = <T>(f: string): T | null => { try { return existsSync(`${out}/${f}`) ? JSON.parse(readFileSync(`${out}/${f}`, 'utf8')) as T : null } catch { return null } }
 const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 9)
@@ -31,16 +33,23 @@ if (fx > 0) {
   }
   now = Math.max(...items.map((i) => i.date).filter((d) => d < Date.now()))
 } else {
-  const jobs = OUTLETS.flatMap((o) => o.feeds.map(([s, u]) => ({ o: o.id, s, u })))
+  const jobs = OUTLETS.flatMap((o) => [...o.feeds.map(([s, u]) => ({ o: o.id, s, u, map: false })), ...(o.sitemap ?? []).map((u) => ({ o: o.id, s: 'all' as Section, u, map: true }))])
   let k = 0
   await Promise.all(Array.from({ length: 16 }, async () => {
     while (k < jobs.length) {
       const j = jobs[k++], t0 = Date.now()
       try {
-        const got = parseFeed(await getFeed(j.u), j.s)
+        if (j.map) {
+          const rules = await getFeed(new URL('/robots.txt', j.u).href)
+          if (!robotsAllows(rules, new URL(j.u).pathname)) throw new Error('robots.txt가 수집을 허용하지 않음')
+          const wait = Number(/user-agent:\s*\*\s*\n\s*crawl-delay:\s*(\d+)/i.exec(rules)?.[1] ?? 0)
+          if (wait) await new Promise((r) => setTimeout(r, Math.min(wait, 30) * 1000))
+        }
+        let got = parseFeed(await getFeed(j.u), j.s)
+        if (j.map) got = got.filter((g) => !(g.date < now - KEEP_H * 3600e3)).sort((a, b) => b.date - a.date).slice(0, 400)
         // 한국 시각을 GMT로 잘못 적은 피드는 기사들이 미래로 나온다. 피드 전체를 9시간 당긴다
         const last = Math.max(...got.map((g) => g.date).filter(Number.isFinite))
-        if (last > now + 20 * 60e3 && last - 9 * 3600e3 < now + 20 * 60e3) for (const g of got) g.date -= 9 * 3600e3
+        if (KST_AS_GMT.has(j.u) || (last > now + 20 * 60e3 && last - 9 * 3600e3 < now + 20 * 60e3)) for (const g of got) g.date -= 9 * 3600e3
         for (const g of got) items.push({ ...g, outlet: j.o })
         status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(got.length ? {} : { e: '기사 없음' }), ...(got.length && !got.some((g) => Number.isFinite(g.date)) ? { e: `날짜를 읽지 못함: ${got[0].raw.slice(0, 60)}` } : {}) })
       } catch (e) {
@@ -66,7 +75,7 @@ for (const it of items) {
   let d = it.date
   if (!Number.isFinite(d)) { if (!prev) continue; d = now }
   if (d > now + 10 * 60e3) d = now           // 미래 시각으로 내려오는 기사(예약 발행·시간대 오류)
-  if (d < cut) continue
+  if (d < cut || !/[가-힣]/.test(it.title)) continue   // 외국어판 기사는 뺀다
   const i = hash(it.outlet + it.url.replace(/[?&](utm_[^&]+|ref=[^&]+|plink=[^&]+|cooper=[^&]+)/g, ''))
   const kt = keyT(it.outlet, it.title)
   const same = byId.get(i) ?? byId.get(seenTitle.get(kt) ?? '')

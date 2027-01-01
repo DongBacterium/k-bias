@@ -28,11 +28,43 @@ export function parseDate(s: string): number {
   const m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/.exec(t)
   if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)) - KST
   if (/^\d{14}$/.test(t)) return Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(8, 10), +t.slice(10, 12), +t.slice(12)) - KST
+  // 달을 숫자로 적는 곳: Fri, 01 01 2027 22:34:18 +0900
+  const n = /^(?:\w{3},\s*)?(\d{1,2}) (\d{1,2}) (\d{4}) (\d{1,2}):(\d{2}):(\d{2}) \+0900$/.exec(t)
+  if (n) return Date.UTC(+n[3], +n[2] - 1, +n[1], +n[4], +n[5], +n[6]) - KST
   if (!/(GMT|UTC|Z|KST|[+-]\d{2}:?\d{2})\s*$/i.test(t)) { const d = Date.parse(t + ' +0900'); if (!Number.isNaN(d)) return d }
   return Date.parse(t.replace(/KST$/i, '+0900'))
 }
 
+/** robots.txt에서 일반 수집기(User-agent: *)에게 이 경로를 허용하는지 본다. 가장 길게 맞는 규칙이 이긴다 */
+export function robotsAllows(txt: string, path: string): boolean {
+  let mine = false, reading = false
+  const rules: [boolean, string][] = []
+  for (const line of txt.split(/\r?\n/)) {
+    const m = /^\s*([\w-]+)\s*:\s*(.*?)\s*(?:#.*)?$/.exec(line); if (!m) continue
+    const k = m[1].toLowerCase()
+    if (k === 'user-agent') { if (reading) { mine = false; reading = false } if (m[2] === '*') mine = true }
+    else if (k === 'allow' || k === 'disallow') { reading = true; if (mine && m[2]) rules.push([k === 'allow', m[2]]) }
+  }
+  let best = -1, ok = true
+  for (const [allow, r] of rules) {
+    const re = new RegExp('^' + r.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\$(?!$)/g, '\\$'))
+    if (re.test(path) && (r.length > best || (r.length === best && allow))) { best = r.length; ok = allow }
+  }
+  return ok
+}
+
+/** 검색 엔진용으로 공개한 뉴스 사이트맵 */
+export function parseSitemap(xml: string, section: Section): RawItem[] {
+  const out: RawItem[] = []
+  for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+    const title = decode(tag(m[1], 'news:title')), url = decode(tag(m[1], 'loc')).trim(), raw = tag(m[1], 'news:publication_date') || tag(m[1], 'lastmod')
+    if (title.length >= 6 && /^https?:\/\//.test(url)) out.push({ title, url, date: parseDate(raw), body: '', section, raw })
+  }
+  return out
+}
+
 export function parseFeed(xml: string, section: Section): RawItem[] {
+  if (/<urlset[\s>]/i.test(xml.slice(0, 2000))) return parseSitemap(xml, section)
   const out: RawItem[] = []
   for (const m of xml.matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)) {
     const x = m[2]
@@ -40,7 +72,9 @@ export function parseFeed(xml: string, section: Section): RawItem[] {
     let url = decode(tag(x, 'link')) || /<link[^>]*href=["']([^"']+)/i.exec(x)?.[1] || decode(tag(x, 'guid'))
     url = url.trim().replace(/&amp;/g, '&')
     const raw = tag(x, 'pubDate') || tag(x, 'dc:date') || tag(x, 'published') || tag(x, 'updated') || tag(x, 'date') || (/<([\w:]*date[\w:]*)[^>]*>([^<]+)/i.exec(x)?.[2] ?? '')
-    const date = parseDate(raw)
+    let date = parseDate(raw)
+    // 날짜를 아예 싣지 않는 피드는 대표 사진이 올라간 시각(주소 속 13자리 숫자)으로 어림한다
+    if (!raw) date = Number(/\/\d{4}\/\d{4}\/\d+_(1[789]\d{11})/.exec(x)?.[1] ?? NaN)
     const body = decode(tag(x, 'description') || tag(x, 'content:encoded') || tag(x, 'summary')).slice(0, 300)
     if (title.length >= 6 && /^https?:\/\//.test(url)) out.push({ title, url, date, body, section, raw: raw || x.slice(0, 60) })
   }

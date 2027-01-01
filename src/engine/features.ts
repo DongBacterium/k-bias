@@ -1,4 +1,4 @@
-import { LEX, PLAIN, type Cat } from './lexicon.ts'
+import { ACCIDENT, ACCIDENT_WORD, LEX, LITERAL, PLAIN, type Cat } from './lexicon.ts'
 import { parseTitle, type Parsed } from './normalize.ts'
 
 export interface Hit { cat: Cat | 'quote' | 'punct'; level: 'strong' | 'weak'; start: number; end: number; text: string }
@@ -19,7 +19,7 @@ const PLAIN_RE = new RegExp(`(?:${PLAIN.map(esc).join('|')})`, 'g')
 const QUOTE = /"([^"]{2,80})"?|'([^']{2,60})'/g
 /** 말한 사람이 따옴표 앞뒤에 붙어 있는지 */
 const SPEAK = /[가-힣A-Za-z一-龥)]\s*,?\s*$/
-const STANCE = /(말라|마라|하라|해야|돼야|되야|안 된다|안된다|안돼|망치|막겠|막아|끝까지|책임|심판|파면|철회|사퇴|물러나|부끄|놈들|거짓|가짜|독재|극우|극좌|좌파|우파|내란|매국|간첩|불법|탄압|보복|무능|폭주|쇼|배신|학살|전쟁|포기|굴복|무릎|지쳐|없다|아니다|아냐|아니냐|뭐냐|거냐|냐$|싸우|싸움|위선|오만|참담|비정상|정치보복|이라니|라니|호구|입맛)/
+const STANCE = /(말라|마라|하라|해야|돼야|되야|안 된다|안된다|안돼|망치|막겠|막아|끝까지|책임|심판|파면|철회|사퇴|물러나|부끄|놈들|거짓|가짜|독재|극우|극좌|좌파|우파|내란|매국|간첩|불법|탄압|보복|무능|폭주|쇼|배신|학살|전쟁|포기|굴복|무릎|지쳐|없다|아니다|아냐|아니냐|뭐냐|거냐|냐$|싸우|싸움|위선|오만|참담|비정상|정치보복|자화자찬|자기모순|감옥|재판부터|받으시라|받아라|지쳐|박탈|정당화|파괴|붕괴|공격|위협|망국|처벌|규탄|실패|중독|버리고|못 받|황당|부끄|비극|재앙|망한|망했|시간끌|자격|몰락|기획|꼴|이라니|라니|호구|입맛)/
 
 export function extract(raw: string): Extracted {
   const parsed = parseTitle(raw)
@@ -28,10 +28,12 @@ export function extract(raw: string): Extracted {
   const f: Record<string, number> = {}
   const add = (k: string, v = 1) => { f[k] = (f[k] ?? 0) + v }
 
+  const accident = ACCIDENT.test(t)
   const taken: [number, number][] = []
   for (const { re, cat, level } of [...RULES].sort((a, b) => (a.level === b.level ? 0 : a.level === 'strong' ? -1 : 1))) {
     for (const m of t.matchAll(re)) {
       const s = m.index, e = s + m[0].trimEnd().length
+      if (LITERAL.test(t.slice(s, s + 12)) || (accident && ACCIDENT_WORD.test(m[0]))) continue
       if (taken.some(([a, b]) => s < b && e > a)) continue
       taken.push([s, e])
       hits.push({ cat, level, start: s, end: e, text: t.slice(s, e) })
@@ -63,6 +65,8 @@ export function extract(raw: string): Extracted {
   f.qShare = t.length ? qChars / t.length : 0
   f.ask = /\?/.test(outside) ? 1 : 0
   f.askEnd = /(까|나|냐|까요|을까|는가|는지)\??$/.test(outside.trim()) ? 1 : 0
+  f.rq = /(?<!그러)(?<!하)(나|까|냐)(…|\s*$| vs)/.test(outside) || /(했|됐|되|하)나(…|\s*$)/.test(outside) ? 1 : 0
+  f.irony = /(더니|다던|라던|다면서|라면서|놓고|주제에|건만)(?![가-힣])/.test(outside) ? 1 : 0
   f.bang = /!/.test(outside) ? 1 : 0
   f.ellipsis = Math.min(2, (t.match(/…/g) ?? []).length)
   f.trail = /…$/.test(t) ? 1 : 0

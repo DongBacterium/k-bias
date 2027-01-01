@@ -13,6 +13,10 @@ NEG = {'num', 'plain', 'speech', 'nounEnd', 'breaking'}   # 점수를 낮추는 
 def load(p):
     r = [json.loads(l) for l in open(p)]
     return [x for x in r if x['level'] is not None and x['kind'] not in ('notice', 'ad', 'photo')]
+def squash(x):
+    """표현이 여러 개 겹쳐도 99%로 몰리지 않게 높은 점수를 완만하게 누른다. score.ts와 같은 식"""
+    return np.clip(np.where(x > CAP, CAP + (97 - CAP) * (1 - np.exp(-(x - CAP) / (97 - CAP))), x), 1, 97)
+CAP = 60
 def groups_of(rows):
     """비슷한 제목(같은 사건)은 한 묶음으로 두어 학습·평가에 나뉘어 들어가지 않게 한다"""
     n = len(rows); par = list(range(n))
@@ -42,7 +46,8 @@ class Model:
         s.V = {g: j for j, g in enumerate(sorted(g for g, k in c.items() if k >= s.mind))}
         s.idf = np.array([np.log(1 + len(rows) / c[g]) for g in s.V])
         s.m2 = Ridge(alpha=s.a2).fit(s.gmat(rows), res); return s
-    def predict(s, rows): return np.clip(s.m1.predict(s.fmat(rows)) + s.w2 * s.m2.predict(s.gmat(rows)), 1, 99)
+    def raw(s, rows): return (s.m1.predict(s.fmat(rows)) + s.w2 * s.m2.predict(s.gmat(rows)))
+    def predict(s, rows): return squash(s.raw(rows))
 def metrics(p, y, lv, ci=False):
     pl = np.abs(p[:, None] - PCT).argmin(1)
     d = dict(n=len(y), spearman=spearmanr(p, y)[0], mae=np.abs(p - y).mean(), auc2=roc_auc_score(lv >= 2, p), auc3=roc_auc_score(lv >= 3, p), qwk=cohen_kappa_score(lv, pl, weights='quadratic'), within1=(np.abs(pl - lv) <= 1).mean())
@@ -57,15 +62,19 @@ def cv(rows, y, groups, **kw):
     return p
 if __name__ == '__main__':
     a = sys.argv[1:]; tr = load(a[0]); ltr = np.array([r['level'] for r in tr]); y = PCT[ltr]; g = groups_of(tr)
-    for kw in (dict(a1=30, a2=6, w2=0), dict(a1=30, a2=6), dict(a1=30, a2=15), dict(a1=80, a2=10)): print('CV', kw, metrics(cv(tr, y, g, **kw), y, ltr))
-    te = load(a[1]); lte = np.array([r['level'] for r in te]); yt = PCT[lte]
-    m = Model(a1=30, a2=10).fit(tr, y); p = m.predict(te); M = metrics(p, yt, lte, True); print('TEST', M, 'n_train', len(tr))
+    best = None
+    for kw in (dict(a1=30, a2=10), dict(a1=30, a2=15), dict(a1=30, a2=25), dict(a1=60, a2=15)):
+        c = metrics(cv(tr, y, g, **kw), y, ltr); print('CV', kw, c)
+        if best is None or c['spearman'] > best[1]['spearman']: best = (kw, c)
+    m = Model(**best[0]).fit(tr, y); M = {}
+    if len(a) > 1 and a[1].endswith('.jsonl'):
+        te = load(a[1]); lte = np.array([r['level'] for r in te]); M = metrics(m.predict(te), PCT[lte], lte, True); print('TEST', M, 'n_train', len(tr))
     if '--weights' in a:
         for k, c, s in sorted(zip(m.keys, m.m1.coef_, m.sd), key=lambda t: -t[1] / t[2]): print(f'{k:16s} {c/s*(-1 if k in NEG else 1):6.1f}')
     if '--cverrors' in a:
-        pc = cv(tr, y, g, a1=30, a2=10)
+        pc = cv(tr, y, g, **best[0])
         for i in np.argsort(-np.abs(pc - y))[:60]: print(f'{pc[i]:4.0f} 정답{y[i]:3.0f}', tr[i]['title'], tr[i]['hits'])
     if '--save' in a:
-        w2 = m.m2.coef_ * m.idf * m.w2; keep = np.argsort(-np.abs(w2))[:6000]; inv = {j: k for k, j in m.V.items()}
-        json.dump(dict(v=1, b=round(float(m.m1.intercept_ + m.m2.intercept_), 2), f={k: round(float(c / s * (-1 if k in NEG else 1)), 2) for k, c, s in zip(m.keys, m.m1.coef_, m.sd) if c > 1e-3},
+        w2 = m.m2.coef_ * m.idf * m.w2; keep = np.argsort(-np.abs(w2))[:7000]; inv = {j: k for k, j in m.V.items()}
+        json.dump(dict(v=2, b=round(float(m.m1.intercept_ + m.m2.intercept_), 2), f={k: round(float(c / s * (-1 if k in NEG else 1)), 2) for k, c, s in zip(m.keys, m.m1.coef_, m.sd) if c > 1e-3},
           g={inv[j]: round(float(w2[j]), 1) for j in sorted(keep, key=lambda j: inv[j]) if abs(w2[j]) >= .5}, eval={**M, 'train': len(tr)}), open(a[a.index('--save') + 1], 'w'), ensure_ascii=False, separators=(',', ':'))
