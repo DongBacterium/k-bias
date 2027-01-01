@@ -10,8 +10,8 @@ import { MODEL_EVAL, score } from '../src/engine/score.ts'
 import type { Evals } from '../src/engine/types.ts'
 import json from './big.json' with { type: 'json' }
 
-/** frame이 없으면 프레이밍은 가벼운 엔진이 잰다 */
-const cfg = json as { id: string; frame?: string; lean: string; pad: number; eval?: Partial<Evals> }
+/** frame이 비어 있으면 프레이밍은 가벼운 엔진이 잰다 */
+const cfg = json as { id: string; /** 여러 개면 평균을 쓴다 */ frame: string[]; lean: string[]; pad: number; eval?: Partial<Evals> }
 
 /** BERT 방식 토큰 나누기. 파이썬 쪽과 같은 번호가 나오는지 tests/big.test.ts에서 확인한다 */
 export function tokenizer(vocab: string) {
@@ -44,11 +44,12 @@ export function tokenizer(vocab: string) {
 
 export interface Big { id: string; eval: Evals; score(titles: string[]): Promise<{ p: number; l: number | null }[]> }
 export async function loadBig(dir: string | undefined): Promise<Big | null> {
-  if (!dir || ![cfg.frame, cfg.lean, 'vocab.txt'].every((f) => !f || existsSync(`${dir}/${f}`))) return null
+  if (!dir || !cfg.lean.length || ![...cfg.frame, ...cfg.lean, 'vocab.txt'].every((f) => existsSync(`${dir}/${f}`))) return null
   try {
     const ort = createRequire(`${dir}/`)('onnxruntime-node')
-    const open = (f: string) => ort.InferenceSession.create(`${dir}/${f}`, { intraOpNumThreads: 4 })
-    const [frame, lean] = [cfg.frame ? await open(cfg.frame) : null, await open(cfg.lean)], enc = tokenizer(readFileSync(`${dir}/vocab.txt`, 'utf8'))
+    const got = new Map<string, unknown>(), load = async (f: string) => { let s = got.get(f); if (!s) got.set(f, s = await ort.InferenceSession.create(`${dir}/${f}`, { intraOpNumThreads: 4 })); return s }
+    for (const f of [...cfg.frame, ...cfg.lean]) await load(f)
+    const enc = tokenizer(readFileSync(`${dir}/vocab.txt`, 'utf8'))
     const run = async (s: unknown, texts: string[]): Promise<number[]> => {
       const ids = texts.map((t) => enc(t)), order = ids.map((_, i) => i).sort((a, b) => ids[a].length - ids[b].length), out = new Array<number>(texts.length)
       for (let k = 0; k < order.length; k += 16) {
@@ -62,8 +63,12 @@ export async function loadBig(dir: string | undefined): Promise<Big | null> {
     return {
       id: cfg.id, eval: { frame: cfg.eval?.frame ?? MODEL_EVAL, lean: cfg.eval?.lean ?? {} },
       async score(titles) {
-        const P = frame ? (await run(frame, titles.map((t) => parseTitle(t).clean))).map((x) => Math.min(97, Math.max(1, Math.round(100 / (1 + Math.exp(-x)))))) : titles.map((t) => score(t).pct), A = titles.map((t) => mask(t)), B = titles.map((t) => mask(t, true)), pol = titles.flatMap((_, i) => (A[i] === B[i] ? [] : [i]))
-        const a = await run(lean, pol.map((i) => A[i])), b = await run(lean, pol.map((i) => B[i])), L = new Map(pol.map((i, k) => [i, leanPct(2 * Math.tanh((a[k] - b[k]) / 2))]))
+        const mean = async (files: string[], f: (s: unknown) => Promise<number[]>, n: number) => { const o = new Array<number>(n).fill(0); for (const x of files) { const y = await f(await load(x)); y.forEach((v, i) => { o[i] += v / files.length }) } return o }
+        const C = titles.map((t) => parseTitle(t).clean), A = titles.map((t) => mask(t)), B = titles.map((t) => mask(t, true)), pol = titles.flatMap((_, i) => (A[i] === B[i] ? [] : [i]))
+        const P = cfg.frame.length ? (await mean(cfg.frame, async (s) => (await run(s, C)).map((x) => 1 / (1 + Math.exp(-x))), C.length)).map((x) => Math.min(97, Math.max(1, Math.round(100 * x)))) : titles.map((t) => score(t).pct)
+        // 두 진영을 맞바꾼 제목과의 차이만 쓰므로 좌우가 정확히 대칭이다
+        const V = await mean(cfg.lean, async (s) => { const a = await run(s, pol.map((i) => A[i])), b = await run(s, pol.map((i) => B[i])); return a.map((x, k) => Math.tanh((x - b[k]) / 2)) }, pol.length)
+        const L = new Map(pol.map((i, k) => [i, leanPct(2 * V[k])]))
         return titles.map((_, i) => ({ p: P[i], l: L.get(i) ?? null }))
       },
     }

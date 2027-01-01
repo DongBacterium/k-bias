@@ -1,11 +1,23 @@
 {
   "id": "lean-e36686cb",
-  "lean": "lean-base-s0-e36686cb.onnx",
+  "lean": [
+    "lean-base-s0-e36686cb.onnx"
+  ],
   "pad": 1,
   "ort": "1.31.1",
   "files": {
     "lean-base-s0-e36686cb.onnx": "e36686cb0853a4b990f5b8637b66413dfb18aa0e072d7a28f96c658495c93433",
     "vocab.txt": "0645b9613784a5ae1305e9a89dd4e9058d91b242a626ede7663092df1708a646"
   },
-  "eval": { "lean": { "n": 316, "train": 468, "pair": 0.939, "ok": 0.713, "wrong": 0.03, "same": 0.747 } }
+  "eval": {
+    "lean": {
+      "n": 316,
+      "train": 468,
+      "pair": 0.939,
+      "ok": 0.713,
+      "wrong": 0.03,
+      "same": 0.747
+    }
+  },
+  "frame": []
 }
