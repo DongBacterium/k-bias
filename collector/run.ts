@@ -65,13 +65,15 @@ if (fx > 0) {
 
 // 요약문은 묶기에만 쓰고 공개 파일에는 싣지 않는다. 다음 실행을 위해 낱말 지문만 남긴다.
 const prev = read<Feed>('feed.json')
+/** 광고, 편성 안내, 사진만 있는 글은 싣지 않는다 */
+const SKIP = new Set(['ad', 'notice', 'photo'])
 const was = new Map((prev?.articles ?? []).map((a) => [a.i, a.t]))   // 제목이 바뀐 기사만 다시 재려고 적어 둔다
 const bodies = new Map<string, string>()
 const byId = new Map<string, Article>()
 const seenTitle = new Map<string, string>()
 const keyT = (o: string, t: string) => `${o}|${parseTitle(t).clean.replace(/[^가-힣A-Za-z0-9]/g, '')}`
 const cut = now - KEEP_H * 3600e3
-for (const a of prev?.articles ?? []) if (a.d > cut && !(a.o === 'nocut' && a.d >= (a.f ?? 0))) { if (a.g) { a.s = 'all'; delete a.g } byId.set(a.i, a); seenTitle.set(keyT(a.o, a.t), a.i) }
+for (const a of prev?.articles ?? []) if (a.d > cut && !(a.o === 'nocut' && a.d >= (a.f ?? 0)) && !SKIP.has(parseTitle(a.t).kind)) { if (a.g) { a.s = 'all'; delete a.g } byId.set(a.i, a); seenTitle.set(keyT(a.o, a.t), a.i) }
 
 const SEC_RANK: Record<Section, number> = { politics: 3, world: 3, economy: 2, society: 2, all: 0 }
 const fresh: string[] = []
@@ -94,7 +96,7 @@ for (const it of items) {
     continue
   }
   const r = score(it.title)
-  if (r.kind === 'ad' || r.kind === 'notice' || r.kind === 'photo') continue
+  if (SKIP.has(r.kind)) continue
   const a: Article = { i, o: it.outlet, t: it.title, u: it.url, d, p: r.pct, s: it.section, f: now }
   if (r.breaking) a.b = 1
   if (r.exclusive) a.x = 1
@@ -119,6 +121,8 @@ const articles = [...byId.values()].sort((a, b) => b.d - a.d).filter((a) => { co
 const docs = articles.filter((a) => a.k !== 'opinion').map((a) => ({ id: a.i, outlet: a.o, title: parseTitle(a.t).clean, body: bodies.get(a.i), date: a.d }))
 const median = (x: number[]) => { const s = [...x].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) }
 const art = new Map(articles.map((a) => [a.i, a]))
+const grams = (t: string) => { const k = parseTitle(t).clean.replace(/[^가-힣A-Za-z0-9]/g, ''); return new Set(Array.from({ length: Math.max(0, k.length - 1) }, (_, i) => k.slice(i, i + 2))) }
+const share = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, Math.min(a.size, b.size)) }
 const issues: Issue[] = []
 for (const c of cluster(docs)) {
   const A = c.map((d) => art.get(d.id)!)
@@ -126,7 +130,10 @@ for (const c of cluster(docs)) {
   if (outs.size < 2) continue
   // 언론사마다 한 표: 여러 번 쓴 곳이 전체를 끌고 가지 않게 한다
   const one = [...outs].map((o) => median(A.filter((a) => a.o === o).map((a) => a.p)))
-  const pick = [...A].sort((x, y) => x.p + Math.abs(x.t.length - 34) * 0.25 + (x.t.length < 16 ? 12 : 0) - (y.p + Math.abs(y.t.length - 34) * 0.25 + (y.t.length < 16 ? 12 : 0)))[0]
+  // 대표 제목: 담백하고 좌우로 기울지 않으면서, 다른 제목들과 내용이 많이 겹치고 나중에 나온 것
+  const G = A.map((a) => grams(a.t)), near = G.map((g, i) => G.reduce((n, h, j) => n + (i === j ? 0 : share(g, h)), 0)), top = Math.max(...near) || 1, last = Math.max(...A.map((a) => a.d)), first = Math.min(...A.map((a) => a.d))
+  const cost = (a: Article, i: number) => a.p + Math.abs(a.l ?? 0) * 0.4 + Math.abs(a.t.length - 34) * 0.25 + (a.t.length < 16 ? 12 : 0) + (A.length > 2 ? 30 * (1 - near[i] / top) + 8 * (last - a.d) / (last - first || 1) : 0)
+  const pick = A.map((a, i) => ({ a, c: cost(a, i) })).sort((x, y) => x.c - y.c)[0].a
   const sec = new Map<Section, number>(); for (const a of A) if (a.s !== 'all') sec.set(a.s, (sec.get(a.s) ?? 0) + 1)
   const s = [...sec].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'all'
   const words = new Map<string, Set<string>>()

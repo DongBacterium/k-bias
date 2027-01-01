@@ -14,6 +14,8 @@ test('말머리를 떼고 종류를 구분한다', () => {
   const p = parseTitle('[속보] 국회 본회의 통과(종합)')
   assert.deepEqual([p.clean, p.breaking, p.kind], ['국회 본회의 통과', true, 'news'])
   assert.equal(parseTitle('[인사]행정안전부').kind, 'notice')
+  for (const t of ["1월 1일 '뉴스 9' 클로징", '[뉴스9 충북 오프닝]', '[이시각헤드라인] 01월 01일 뉴스와이드 (17시)']) assert.equal(parseTitle(t).kind, 'notice', t)
+  assert.equal(parseTitle('사공성근 앵커 마지막 클로징 "큰 영광이었다"').kind, 'news')
   assert.equal(parseTitle('[포토] 해맞이').kind, 'photo')
   assert.equal(parseTitle('[사설] 국회가 할 일').kind, 'opinion')
   assert.equal(parseTitle('“무사고라더니, 뒷문 색깔이 이상해” 중고차 신청 2배').kind, 'news')
