@@ -1,10 +1,11 @@
 import { animate, motion, useReducedMotion, type HTMLMotionProps } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { levelOf, LEVELS, score } from '../engine/score.ts'
+import { EVEN, lean, leanWhy, SIDE, sideOf } from '../engine/lean.ts'
 import { extract } from '../engine/features.ts'
 import { ago, isNative, type View } from './data.ts'
 import type { Article, Issue } from '../engine/types.ts'
-import { dots } from './data.ts'
+import { dots, tilts } from './data.ts'
 import { go } from './router.ts'
 
 type Hap = { impact?: (o: { style: string }) => Promise<void>; selectionChanged?: () => Promise<void> }
@@ -60,36 +61,49 @@ export function Pct({ p, size = 'm' }: { p: number; size?: 's' | 'm' }) {
   return <span className={`pct ${size}`} aria-label={`프레이밍 ${p}퍼센트, ${LEVELS[levelOf(p)].short}`}><i className={`sw l${levelOf(p)}`} />{p}<small>%</small></span>
 }
 
-/** 언론사별 점 그림. 겹치는 점은 위로 쌓는다 */
-export function Strip({ items, names, big = false, sel, onSel }: { items: { o: string; p: number }[]; names: (o: string) => string; big?: boolean; sel?: string | null; onSel?: (o: string) => void }) {
-  const step = big ? 5 : 4
-  const pos = useMemo(() => { const c = new Map<number, number>(); return items.map((x) => { const b = Math.round(x.p / step); const k = c.get(b) ?? 0; c.set(b, k + 1); return { ...x, x: Math.min(98, Math.max(2, b * step)), y: k } }) }, [items, step])
-  const top = Math.max(0, ...pos.map((x) => x.y)), d = big ? 16 : 9
-  const cur = pos.find((x) => x.o === sel)
+export const tiltText = (l: number) => (Math.abs(l) < EVEN ? '중간' : `${l < 0 ? '좌' : '우'} ${Math.abs(l)}%`)
+const tiltSay = (l: number) => (Math.abs(l) < EVEN ? '좌우 치우침 거의 없음' : `${SIDE[sideOf(l)]} ${Math.abs(l)}퍼센트`)
+/** 가운데를 기준으로 왼쪽이나 오른쪽으로 뻗는 막대. 정당 색을 떠올리지 않게 색 대신 방향과 글자로 알린다 */
+export function Tilt({ l, big = false }: { l: number; big?: boolean }) {
+  const even = Math.abs(l) < EVEN, w = Math.abs(l) / 2
   return (
-    <div className={`strip ${big ? 'big' : ''}`} style={{ paddingTop: big ? Math.max(56, top * (d + 2) + 46) : Math.min(3, top) * (d + 1) }} role={big ? 'group' : 'img'} aria-label={`언론사별 프레이밍: ${items.map((x) => `${names(x.o)} ${x.p}%`).join(', ')}`}>
-      <div className="axis" />
+    <span className={`tilt ${big ? 'big' : ''} ${even ? 'even' : ''}`} role="img" aria-label={tiltSay(l)}>
+      <span className="tk"><motion.i initial={big ? { width: 0 } : false} animate={{ width: `${Math.max(w, 2)}%` }} style={l < 0 ? { right: '50%' } : { left: '50%' }} className={l < 0 ? 'lt' : 'rt'} transition={{ type: 'spring', stiffness: 120, damping: 20 }} /><em /></span>
+      {big ? <span className="ends"><span>좌편향</span><span>가운데</span><span>우편향</span></span> : <b>{tiltText(l)}</b>}
+    </span>
+  )
+}
+
+/** 언론사별 점 그림. 겹치는 점은 위로 쌓는다 */
+export function Strip({ items, names, big = false, sel, onSel, tilt = false }: { items: { o: string; p: number }[]; tilt?: boolean; names: (o: string) => string; big?: boolean; sel?: string | null; onSel?: (o: string) => void }) {
+  const step = big ? 5 : 4
+  const pos = useMemo(() => { const c = new Map<number, number>(); return items.map((x) => { const b = Math.round((tilt ? 50 + x.p / 2 : x.p) / step); const k = c.get(b) ?? 0; c.set(b, k + 1); return { ...x, x: Math.min(98, Math.max(2, b * step)), y: k } }) }, [items, step, tilt])
+  const top = Math.max(0, ...pos.map((x) => x.y)), d = big ? 16 : 9
+  const cur = pos.find((x) => x.o === sel), say = (p: number) => (tilt ? tiltText(p) : `${p}%`)
+  return (
+    <div className={`strip ${big ? 'big' : ''}`} style={{ paddingTop: big ? Math.max(56, top * (d + 2) + 46) : Math.min(3, top) * (d + 1) }} role={big ? 'group' : 'img'} aria-label={`언론사별 ${tilt ? '좌우 기울기' : '프레이밍'}: ${items.map((x) => `${names(x.o)} ${say(x.p)}`).join(', ')}`}>
+      <div className={`axis ${tilt ? 'mid' : ''}`} />
       {pos.map((x, i) => {
         const st = { left: `${x.x}%`, bottom: (big ? 0 : 0) + Math.min(big ? 9 : 3, x.y) * (d + (big ? 2 : 1)) }
-        const c = `dot l${levelOf(x.p)} ${sel === x.o ? 'on' : ''}`
+        const c = `dot ${tilt ? (Math.abs(x.p) < EVEN ? 'tm' : 'ts') : `l${levelOf(x.p)}`} ${sel === x.o ? 'on' : ''}`
         return big
-          ? <motion.button key={x.o} type="button" className={c} style={st} initial={{ scale: 0 }} animate={{ scale: sel === x.o ? 1.25 : 1 }} transition={{ ...SPRING, delay: sel ? 0 : i * 0.025 }} onClick={() => { haptic(); onSel?.(x.o) }} onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSel?.(x.o) }} aria-label={`${names(x.o)} ${x.p}%`} />
+          ? <motion.button key={x.o} type="button" className={c} style={st} initial={{ scale: 0 }} animate={{ scale: sel === x.o ? 1.25 : 1 }} transition={{ ...SPRING, delay: sel ? 0 : i * 0.025 }} onClick={() => { haptic(); onSel?.(x.o) }} onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSel?.(x.o) }} aria-label={`${names(x.o)} ${say(x.p)}`} />
           : <i key={x.o} className={c} style={st} />
       })}
-      {big && cur && <motion.div layout="position" className="tip" style={{ left: `${Math.min(82, Math.max(18, cur.x))}%` }} transition={SPRING}>{names(cur.o)} <b>{cur.p}%</b></motion.div>}
-      {big && <div className="ends"><span>담백해요</span><span>많이 얹었어요</span></div>}
+      {big && cur && <motion.div layout="position" className="tip" style={{ left: `${Math.min(82, Math.max(18, cur.x))}%` }} transition={SPRING}>{names(cur.o)} <b>{say(cur.p)}</b></motion.div>}
+      {big && <div className="ends">{tilt ? <><span>좌편향</span><span>가운데</span><span>우편향</span></> : <><span>담백해요</span><span>많이 얹었어요</span></>}</div>}
     </div>
   )
 }
 
 export function IssueRow({ v, x, i = 0 }: { v: View; x: Issue; i?: number }) {
-  const d = useMemo(() => dots(v, x), [v, x])
+  const d = useMemo(() => dots(v, x), [v, x]), t = useMemo(() => tilts(v, x), [v, x]), c = (s: string) => t.filter((y) => sideOf(y.p) === s).length
   return (
     <Tap scale={0.98} className="row issue" onClick={() => go(`/issue/${x.id}`)} style={{ ['--i' as string]: i }}>
       <span className="body">
         <span className="ttl">{glue(x.h)}</span>
         <Strip items={d} names={(o) => v.feed.outlets[o]?.name ?? o} />
-        <span className="meta">{x.n}곳 보도<i />{ago(x.d)}{x.hi - x.lo >= 30 && <><i /><b>{x.hi - x.lo}%p 갈림</b></>}</span>
+        <span className="meta">{x.n}곳 보도<i />{ago(x.d)}{t.length >= 2 ? <><i /><b>{c('L') + c('R') ? `좌 ${c('L')} · 중간 ${c('M')} · 우 ${c('R')}` : '좌우 치우침 없음'}</b></> : x.hi - x.lo >= 30 && <><i /><b>{x.hi - x.lo}%p 갈림</b></>}</span>
       </span>
       <Pct p={x.md} />
     </Tap>
@@ -103,7 +117,7 @@ export function ArticleRow({ v, a, showOutlet = true }: { v: View; a: Article; s
         <span className="ttl"><Marked title={a.t} /></span>
         <span className="meta">{a.b && <b className="brk">속보</b>}{a.k && <b>의견 글</b>}{showOutlet && <>{v.feed.outlets[a.o]?.name}<i /></>}{ago(a.d)}</span>
       </span>
-      <Pct p={a.p} />
+      <span className="nums"><Pct p={a.p} />{a.l !== undefined && <Tilt l={a.l} />}</span>
     </Tap>
   )
 }
@@ -134,16 +148,19 @@ export function Chips<T extends string>({ id, value, onChange, items }: { id: st
 }
 
 /** 점수와 이유. 기사 창과 재보기 화면이 함께 쓴다 */
-export function Breakdown({ title, children }: { title: string; children?: ReactNode }) {
-  const r = useMemo(() => score(title), [title])
+export function Breakdown({ title, l: given, children }: { title: string; l?: number; children?: ReactNode }) {
+  const r = useMemo(() => score(title), [title]), l = useMemo(() => given ?? lean(title), [given, title]), why = useMemo(() => (l === null ? [] : leanWhy(title, l)), [title, l])
   const L = LEVELS[r.level], max = Math.max(12, ...r.reasons.map((x) => Math.abs(x.points)))
   return (
     <>
       <div className="hero-pct"><div className="n"><Count to={r.pct} /><small>%</small></div><div><b>{L.name}</b><p>{L.desc}</p></div></div>
       <div className="gauge" aria-hidden><motion.i className={`l${r.level}`} initial={false} animate={{ width: `${r.pct}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />{[25, 45, 65].map((x) => <em key={x} style={{ left: `${x}%` }} />)}</div>
+      {l !== null ? <div className="side"><div><b>{SIDE[sideOf(l)]}{Math.abs(l) >= EVEN && <> <Count to={Math.abs(l)} />%</>}</b><p>{l <= -EVEN ? '진보 진영에 유리하게 읽혀요' : l >= EVEN ? '보수 진영에 유리하게 읽혀요' : '어느 진영 편으로도 읽히지 않아요'}</p></div><Tilt l={l} big /></div>
+        : <p className="side none">국내 정치 제목이 아니라서 좌우는 재지 않았어요.</p>}
       <p className="quoted"><Marked title={title} /></p>
       {children}
-      <h3>왜 {r.pct}%인가요?</h3>
+      {why.length > 0 && <><h3>왜 {SIDE[sideOf(l!)]}인가요?</h3><ul className="why side-why">{why.map((x) => <li key={x.text + x.words[0]}><b>{x.text}</b>{x.words.length > 0 && <p>{x.words.map((w) => <mark key={w} className="m1">{w}</mark>)}</p>}</li>)}</ul></>}
+      <h3>왜 프레이밍이 {r.pct}%인가요?</h3>
       {r.reasons.length ? <ul className="why">{r.reasons.map((x) => (
         <li key={x.key}>
           <div><b>{x.name}</b><span>{x.points > 0 ? '+' : '−'}{Math.abs(x.points)}</span></div>

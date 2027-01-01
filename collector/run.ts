@@ -8,6 +8,7 @@ import { OUTLETS, type Section } from './feeds.ts'
 import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
 import { hint, learn, leisure } from './section.ts'
 import { levelOf, MODEL_ID, score } from '../src/engine/score.ts'
+import { lean, LEAN_ID, sideOf } from '../src/engine/lean.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
@@ -99,7 +100,7 @@ for (const it of items) {
   byId.set(i, a); seenTitle.set(kt, i); if (it.body) bodies.set(i, it.body); fresh.push(i)
 }
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
-for (const a of byId.values()) a.p = score(a.t).pct
+for (const a of byId.values()) { a.p = score(a.t).pct; const l = lean(a.t); if (l === null) delete a.l; else a.l = l }
 const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h === 'etc' ? h : a.s !== 'all' ? a.s : h ?? (leisure(a.t) ? 'etc' as const : null); return c ? [{ t: a.t, c }] : [] })
 const guess = learn(known)
 for (const a of byId.values()) if (a.s === 'all') { const c = hint(a.u) ?? (leisure(a.t) ? 'etc' : guess(a.t)); if (c && c !== 'etc') { a.s = c; a.g = 1 } }
@@ -143,11 +144,13 @@ let daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
 const count = (a: Article) => {
   if (a.k === 'opinion') return
   const day = new Date(a.d + 9 * 3600e3).toISOString().slice(0, 10)
-  const r = ((daily.days[day] ??= {})[a.o] ??= [0, 0, 0, 0, 0, 0])
+  const r = ((daily.days[day] ??= {})[a.o] ??= [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   r[0]++; r[1] += a.p; r[2 + levelOf(a.p)]++
+  if (a.l !== undefined) { r[6]++; r[7] += a.l; r[8 + 'LMR'.indexOf(sideOf(a.l))]++ }
 }
 // 점수 모델이 바뀌면 예전 점수와 섞이지 않게, 남아 있는 기사로 다시 센다
-if (daily.m !== MODEL_ID) { daily = { v: 1, m: MODEL_ID, days: {} }; articles.forEach(count) }
+const engine = `${MODEL_ID}/${LEAN_ID}`
+if (daily.m !== engine) { daily = { v: 1, m: engine, days: {} }; articles.forEach(count) }
 else for (const i of fresh) { const a = art.get(i); if (a) count(a) }
 for (const d of Object.keys(daily.days).sort().slice(0, -30)) delete daily.days[d]
 
