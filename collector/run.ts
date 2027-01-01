@@ -27,7 +27,7 @@ if (fx > 0) {
   const MAP: Record<string, Section> = { politics: 'politics', economy: 'economy', society: 'society', international: 'world' }
   for (const l of readFileSync(process.argv[fx + 1], 'utf8').trim().split('\n')) {
     const r = JSON.parse(l); const c = r.cats.map((x: string) => MAP[x]).find(Boolean)
-    if (c) items.push({ outlet: r.pub, title: decode(r.title), url: r.url, date: Date.parse(r.date), body: decode(r.body), section: c })
+    if (c) items.push({ outlet: r.pub, title: decode(r.title), url: r.url, date: Date.parse(r.date), body: decode(r.body), section: c, raw: r.date })
   }
   now = Math.max(...items.map((i) => i.date).filter((d) => d < Date.now()))
 } else {
@@ -42,7 +42,7 @@ if (fx > 0) {
         const last = Math.max(...got.map((g) => g.date).filter(Number.isFinite))
         if (last > now + 20 * 60e3 && last - 9 * 3600e3 < now + 20 * 60e3) for (const g of got) g.date -= 9 * 3600e3
         for (const g of got) items.push({ ...g, outlet: j.o })
-        status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(got.length ? {} : { e: '기사 없음' }) })
+        status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(got.length ? {} : { e: '기사 없음' }), ...(got.length && !got.some((g) => Number.isFinite(g.date)) ? { e: `날짜를 읽지 못함: ${got[0].raw.slice(0, 60)}` } : {}) })
       } catch (e) {
         const er = e as Error & { cause?: { code?: string } }
         status.feeds.push({ o: j.o, u: j.u, ok: false, n: 0, ms: Date.now() - t0, e: String(er.cause?.code ?? er.message).slice(0, 80) })

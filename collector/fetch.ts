@@ -1,6 +1,6 @@
 import { decode } from '../src/engine/normalize.ts'
 import type { Section } from './feeds.ts'
-export interface RawItem { title: string; url: string; date: number; body: string; section: Section }
+export interface RawItem { title: string; url: string; date: number; body: string; section: Section; raw: string }
 
 // 어느 사이트에도 운영자 정보를 보내지 않는 일반적인 이름을 쓴다
 const UA = 'Mozilla/5.0 (compatible; HeadlineReader/1.0)'
@@ -39,9 +39,10 @@ export function parseFeed(xml: string, section: Section): RawItem[] {
     const title = decode(tag(x, 'title'))
     let url = decode(tag(x, 'link')) || /<link[^>]*href=["']([^"']+)/i.exec(x)?.[1] || decode(tag(x, 'guid'))
     url = url.trim().replace(/&amp;/g, '&')
-    const date = parseDate(tag(x, 'pubDate') || tag(x, 'dc:date') || tag(x, 'published') || tag(x, 'updated') || tag(x, 'date'))
+    const raw = tag(x, 'pubDate') || tag(x, 'dc:date') || tag(x, 'published') || tag(x, 'updated') || tag(x, 'date') || (/<([\w:]*date[\w:]*)[^>]*>([^<]+)/i.exec(x)?.[2] ?? '')
+    const date = parseDate(raw)
     const body = decode(tag(x, 'description') || tag(x, 'content:encoded') || tag(x, 'summary')).slice(0, 300)
-    if (title.length >= 6 && /^https?:\/\//.test(url)) out.push({ title, url, date, body, section })
+    if (title.length >= 6 && /^https?:\/\//.test(url)) out.push({ title, url, date, body, section, raw: raw || x.slice(0, 60) })
   }
   return out
 }

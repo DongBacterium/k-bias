@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.dongbacterium.kbias",
+  "appName": "K-BIAS",
+  "webDir": "www",
+  "backgroundColor": "#f3f4f6",
+  "server": { "url": "https://dongbacterium.github.io/k-bias/", "errorPath": "offline.html", "allowNavigation": ["dongbacterium.github.io"] }
+}
