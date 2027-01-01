@@ -2,7 +2,7 @@ import { AnimatePresence, motion, MotionConfig, useDragControls, useMotionValue,
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LEVELS, MODEL_EVAL } from '../engine/score.ts'
 import type { Article, Issue } from '../engine/types.ts'
-import { ago, applyNext, dots, refresh, SECTIONS, shareBase, usePolling, useStore, useView, type View } from './data.ts'
+import { ago, applyNext, dots, isNative, refresh, SECTIONS, shareBase, usePolling, useStore, useView, type View } from './data.ts'
 import { ArticleRow, Breakdown, Chips, glue, haptic, Icon, IssueRow, Marked, Pct, PUSH, Seg, SPRING, Strip, Tap, useTick } from './parts.tsx'
 import { back, go, replace, usePath } from './router.ts'
 
@@ -41,6 +41,7 @@ export function App() {
             </motion.button>
           ))}
           {wide && <button type="button" className="how" onClick={() => go('/about')}>{Icon.info}<span>어떻게 재나요</span></button>}
+          {wide && !installed && <button type="button" className="how two" onClick={() => go('/install')}>{Icon.phone}<span>앱으로 쓰기</span></button>}
         </nav>
         <motion.main animate={wide ? { x: 0, opacity: 1 } : { x: pushed ? '-22%' : 0, opacity: pushed ? 0.6 : 1 }} transition={PUSH} inert={pushed && !wide}>
           {!v ? <Loading err={err} /> : (
@@ -74,6 +75,7 @@ function Pushed({ v, path, wide }: { v: View; path: string; wide: boolean }) {
   const [, kind, id] = path.split('/')
   if (kind === 'issue') { const x = v.issue.get(id); return x ? <IssuePage v={v} x={x} wide={wide} /> : <Gone wide={wide} /> }
   if (kind === 'outlet' && v.feed.outlets[id]) return <OutletPage v={v} id={id} wide={wide} />
+  if (kind === 'install') return <Install wide={wide} />
   if (kind === 'about') return <About wide={wide} v={v} />
   return <Gone wide={wide} />
 }
@@ -133,7 +135,7 @@ const heat = (v: View, x: Issue) => (Math.min(x.n, 12) * 2.2 + (x.hi - x.lo) * 0
 
 function Home({ v, wide }: { v: View; wide: boolean }) {
   const [sec, setSec] = useState(''), [by, setBy] = useState<'n' | 'gap' | 'new'>('n'), [more, setMore] = useState(20)
-  const brk = useMemo(() => { const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b); return (b.length >= 4 ? b : l).slice(0, 12) }, [v])
+  const brk = useMemo(() => { const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b); return (b.length >= 4 ? b : l.filter((a) => a.s !== 'all')).slice(0, 12) }, [v])
   const top = useMemo(() => hot(v)[0], [v])
   const list = useMemo(() => v.feed.issues.filter((x) => (!sec || x.s === sec) && (by !== 'gap' || x.n >= 3)).sort((a, b) => by === 'new' ? b.d - a.d : by === 'gap' ? (b.hi - b.lo) - (a.hi - a.lo) : b.n * Math.exp(-(v.feed.at - b.d) / (16 * H)) - a.n * Math.exp(-(v.feed.at - a.d) / (16 * H))), [v, sec, by])
   const outs = Object.keys(v.feed.outlets).length
@@ -151,6 +153,7 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       </div>
 
       {top && <Hero v={v} x={top} />}
+      <InstallCard />
 
       <h2>같은 사건, 다르게 쓴 제목</h2>
       <div className="filters"><Chips id="sec" value={sec} onChange={(s) => { setSec(s); setMore(20) }} items={SECTIONS} /><Seg id="by" value={by} onChange={setBy} items={[['n', '많이 보도'], ['gap', '많이 갈림'], ['new', '최신']]} /></div>
@@ -159,6 +162,31 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       {!list.length && <div className="empty"><p>지금은 여러 곳이 함께 다룬 이슈가 없어요.</p></div>}
       {list.length > more && <Tap className="btn sub" onClick={() => setMore(more + 20)}>더 보기</Tap>}
     </div>
+  )
+}
+
+const ua = navigator.userAgent, APK = 'https://github.com/DongBacterium/k-bias/releases/download/app/k-bias.apk'
+const device = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : 'desktop'
+const installed = isNative || matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+/** 아직 브라우저로 보고 있는 휴대폰에만 한 번 권한다. 닫으면 다시 나오지 않는다 */
+function InstallCard() {
+  const [off, setOff] = useState(() => { try { return !!localStorage.getItem('kb-inst') } catch { return false } })
+  if (installed || device === 'desktop' || off) return null
+  return <div className="card inst"><Tap scale={0.98} className="go" onClick={() => go('/install')}><AppMark /><span><b>앱으로 쓰기</b><em>{device === 'ios' ? '홈 화면에 추가하면 앱처럼 열려요' : '안드로이드 앱을 바로 설치해요'}</em></span></Tap><Tap scale={0.85} className="ib" aria-label="닫기" onClick={() => { try { localStorage.setItem('kb-inst', '1') } catch { /* 저장 못 해도 닫는다 */ } setOff(true) }}>{Icon.x}</Tap></div>
+}
+const AppMark = () => <svg className="mark" viewBox="0 0 512 512" aria-hidden><rect width="512" height="512" rx="130" fill="var(--ink)" /><g transform="rotate(-14 256 256)"><rect x="90" y="236" width="332" height="40" rx="20" fill="var(--card)" /><circle cx="338" cy="176" r="54" fill="var(--v2)" /></g></svg>
+function Install({ wide }: { wide: boolean }) {
+  const [by, setBy] = useState<'ios' | 'android'>(device === 'android' ? 'android' : 'ios')
+  const steps = by === 'ios' ? ['사파리에서 이 페이지를 열어 주세요', '화면 아래 공유 버튼을 눌러 주세요', "'홈 화면에 추가'를 눌러 주세요"] : ['아래 버튼으로 앱 파일을 내려받아 주세요', "'출처를 알 수 없는 앱' 안내가 나오면 이번만 허용해 주세요", '설치가 끝나면 K-BIAS를 열어 주세요']
+  return (
+    <><Bar wide={wide} title="앱으로 쓰기" />
+      <div className="page prose">
+        <h1 className="iss">휴대폰에 두고<br />바로 열어 보세요</h1>
+        <div className="filters"><Seg id="inst" value={by} onChange={setBy} items={[['ios', '아이폰'], ['android', '안드로이드']]} /></div>
+        <ol className="steps">{steps.map((s, i) => <li key={s}><i>{i + 1}</i><span>{s}</span></li>)}</ol>
+        {by === 'android' && <><a className="btn tap" href={APK} onClick={() => haptic('medium')}>안드로이드 앱 내려받기</a><p className="note foot">약 1MB예요. 플레이 스토어에 올리기 전이라 파일로 설치해요. 다른 앱에서 기사를 공유할 때 K-BIAS를 고르면 바로 재 드려요.</p></>}
+        {by === 'ios' && <p className="note foot">앱 스토어에 올리기 전이라 홈 화면에 추가하는 방식으로 써요. 화면과 기능은 앱과 같아요.</p>}
+      </div></>
   )
 }
 
@@ -314,6 +342,7 @@ function About({ wide, v }: { wide: boolean; v: View }) {
         <ul className="plainlist"><li><b>사실 여부</b><span>담백한 제목도 틀릴 수 있어요.</span></li><li><b>빠진 내용</b><span>무엇을 쓰지 않았는지는 제목만으로 알 수 없어요.</span></li><li><b>비꼬는 말</b><span>반어나 말장난은 자주 놓쳐요.</span></li></ul>
         <h2>어디서 가져오나요?</h2>
         <p>{Object.values(v.feed.outlets).map((o) => o.name).join(', ')}이 공개한 RSS와 뉴스 사이트맵에서 제목과 링크를 가져와요. 기사 본문은 싣지 않고 원문으로 연결해 드려요.</p>
+        {!installed && <Tap className="btn sub" onClick={() => go('/install')}>앱으로 쓰기</Tap>}
       </div></>
   )
 }

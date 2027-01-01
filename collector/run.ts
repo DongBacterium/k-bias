@@ -6,7 +6,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { OUTLETS, type Section } from './feeds.ts'
 import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
-import { score } from '../src/engine/score.ts'
+import { hint, learn, leisure } from './section.ts'
+import { levelOf, MODEL_ID, score } from '../src/engine/score.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
@@ -67,13 +68,16 @@ const byId = new Map<string, Article>()
 const seenTitle = new Map<string, string>()
 const keyT = (o: string, t: string) => `${o}|${parseTitle(t).clean.replace(/[^가-힣A-Za-z0-9]/g, '')}`
 const cut = now - KEEP_H * 3600e3
-for (const a of prev?.articles ?? []) if (a.d > cut) { byId.set(a.i, a); seenTitle.set(keyT(a.o, a.t), a.i) }
+for (const a of prev?.articles ?? []) if (a.d > cut && !(a.o === 'nocut' && a.d >= (a.f ?? 0))) { if (a.g) { a.s = 'all'; delete a.g } byId.set(a.i, a); seenTitle.set(keyT(a.o, a.t), a.i) }
 
 const SEC_RANK: Record<Section, number> = { politics: 3, world: 3, economy: 2, society: 2, all: 0 }
 const fresh: string[] = []
+// 날짜가 없는 기사가 한꺼번에 많이 들어오면 지난 기사일 수 있으니 '방금'으로 보여 주지 않는다
+const undated = new Map<string, number>()
+for (const it of items) if (!Number.isFinite(it.date) && !seenTitle.has(keyT(it.outlet, it.title))) undated.set(it.outlet, (undated.get(it.outlet) ?? 0) + 1)
 for (const it of items) {
   let d = it.date
-  if (!Number.isFinite(d)) { if (!prev) continue; d = now }
+  if (!Number.isFinite(d)) { if (!prev || (undated.get(it.outlet) ?? 0) > 3) continue; d = now }
   if (d > now + 10 * 60e3) d = now           // 미래 시각으로 내려오는 기사(예약 발행·시간대 오류)
   if (d < cut || !/[가-힣]/.test(it.title)) continue   // 외국어판 기사는 뺀다
   const i = hash(it.outlet + it.url.replace(/[?&](utm_[^&]+|ref=[^&]+|plink=[^&]+|cooper=[^&]+)/g, ''))
@@ -96,6 +100,9 @@ for (const it of items) {
 }
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
 for (const a of byId.values()) a.p = score(a.t).pct
+const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h === 'etc' ? h : a.s !== 'all' ? a.s : h ?? (leisure(a.t) ? 'etc' as const : null); return c ? [{ t: a.t, c }] : [] })
+const guess = learn(known)
+for (const a of byId.values()) if (a.s === 'all') { const c = hint(a.u) ?? (leisure(a.t) ? 'etc' : guess(a.t)); if (c && c !== 'etc') { a.s = c; a.g = 1 } }
 
 const per = new Map<string, number>()
 const articles = [...byId.values()].sort((a, b) => b.d - a.d).filter((a) => { const n = (per.get(a.o) ?? 0) + 1; per.set(a.o, n); return n <= MAX_PER_OUTLET })
@@ -132,13 +139,16 @@ const outlets: Feed['outlets'] = {}
 for (const o of OUTLETS) if (articles.some((a) => a.o === o.id)) outlets[o.id] = { name: o.name, type: o.type, home: o.home }
 const feed: Feed = { v: 1, at: now, outlets, articles, issues }
 
-const daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
-for (const i of fresh) {
-  const a = art.get(i); if (!a || a.k === 'opinion') continue
+let daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
+const count = (a: Article) => {
+  if (a.k === 'opinion') return
   const day = new Date(a.d + 9 * 3600e3).toISOString().slice(0, 10)
   const r = ((daily.days[day] ??= {})[a.o] ??= [0, 0, 0, 0, 0, 0])
-  r[0]++; r[1] += a.p; r[2 + score(a.t).level]++
+  r[0]++; r[1] += a.p; r[2 + levelOf(a.p)]++
 }
+// 점수 모델이 바뀌면 예전 점수와 섞이지 않게, 남아 있는 기사로 다시 센다
+if (daily.m !== MODEL_ID) { daily = { v: 1, m: MODEL_ID, days: {} }; articles.forEach(count) }
+else for (const i of fresh) { const a = art.get(i); if (a) count(a) }
 for (const d of Object.keys(daily.days).sort().slice(0, -30)) delete daily.days[d]
 
 writeFileSync(`${out}/feed.json`, JSON.stringify(feed))

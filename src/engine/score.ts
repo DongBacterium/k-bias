@@ -5,6 +5,8 @@ import type { Kind } from './normalize.ts'
 
 const M = model as unknown as { b: number; f: Record<string, number>; g: Record<string, number>; eval: Record<string, number> }
 export const MODEL_EVAL = M.eval
+/** 모델이 바뀌었는지 알아보는 값 */
+export const MODEL_ID = `${M.b}/${Object.keys(M.g).length}/${Object.values(M.f).reduce((a, b) => a + b, 0).toFixed(2)}/${Object.values(M.g).reduce((a, b) => a + Math.abs(b), 0).toFixed(1)}`
 
 export type ReasonKey = Cat | 'quote' | 'punct' | 'ngram' | 'plain'
 export interface Reason { key: ReasonKey; points: number; name: string; desc: string; words: string[] }
