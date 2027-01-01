@@ -135,7 +135,12 @@ const heat = (v: View, x: Issue) => (Math.min(x.n, 12) * 2.2 + (x.hi - x.lo) * 0
 
 function Home({ v, wide }: { v: View; wide: boolean }) {
   const [sec, setSec] = useState(''), [by, setBy] = useState<'n' | 'gap' | 'new'>('n'), [more, setMore] = useState(20)
-  const brk = useMemo(() => { const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b); return (b.length >= 4 ? b : l.filter((a) => a.s !== 'all')).slice(0, 12) }, [v])
+  const brk = useMemo(() => { const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b); 
+    // 같은 사건의 속보가 줄지어 나오지 않게, 사건마다 가장 담백한 제목 하나만 보여 준다
+    const best = new Map<string, Article>()
+    for (const a of b.length >= 4 ? b : l.filter((x) => x.s !== 'all')) { const k = v.issueOf.get(a.i)?.id ?? a.i, o = best.get(k); if (!o || a.p < o.p) best.set(k, a) }
+    return [...best.values()].sort((x, y) => y.d - x.d).slice(0, 12)
+  }, [v])
   const top = useMemo(() => hot(v)[0], [v])
   const list = useMemo(() => v.feed.issues.filter((x) => (!sec || x.s === sec) && (by !== 'gap' || x.n >= 3)).sort((a, b) => by === 'new' ? b.d - a.d : by === 'gap' ? (b.hi - b.lo) - (a.hi - a.lo) : b.n * Math.exp(-(v.feed.at - b.d) / (16 * H)) - a.n * Math.exp(-(v.feed.at - a.d) / (16 * H))), [v, sec, by])
   const outs = Object.keys(v.feed.outlets).length
@@ -148,7 +153,7 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       <h2>방금 들어온 {brk[0]?.b ? '속보' : '기사'}</h2>
       <div className="snap">{brk.map((a) => (
         <Tap key={a.i} className="card brkc" onClick={() => go(`/a/${a.i}`)}>
-          <Pct p={a.p} /><span className="ttl"><Marked title={a.t} /></span><span className="meta">{v.feed.outlets[a.o]?.name}<i />{ago(a.d)}</span>
+          <Pct p={a.p} /><span className="ttl"><Marked title={a.t} /></span><span className="meta">{v.feed.outlets[a.o]?.name}{(v.issueOf.get(a.i)?.n ?? 1) > 1 && ` 외 ${v.issueOf.get(a.i)!.n - 1}곳`}<i />{ago(a.d)}</span>
         </Tap>))}
       </div>
 
