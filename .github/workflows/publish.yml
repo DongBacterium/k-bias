@@ -36,12 +36,22 @@ jobs:
           cp -r dist/. site/
           [ -d keep/data ] && rm -rf site/data && cp -r keep/data site/ || true
           touch site/.nojekyll
+      - uses: actions/cache@v4
+        with:
+          path: ~/big
+          key: big-${{ hashFiles('collector/big.json') }}
+      - name: 큰 언어 모델 준비
+        # 준비하지 못하면 수집기가 가벼운 엔진으로 잰다
+        continue-on-error: true
+        timeout-minutes: 5
+        run: sh collector/big.sh "$HOME/big"
       - name: 뉴스 수집과 올리기
         # 7분 간격(GitHub Pages는 한 시간에 10번까지 새로 만든다)으로 네 번 모은다
         env: { PASSES: "${{ github.event_name == 'push' && 1 || 4 }}" }
         run: |
           git -C site config user.name 'github-actions[bot]'
           git -C site config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export BIG_DIR="$HOME/big"
           for i in $(seq 1 $PASSES); do
             start=$(date +%s)
             node collector/run.ts site/data

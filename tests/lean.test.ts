@@ -22,3 +22,7 @@ test('비슷한 이름을 헷갈리지 않는다', () => {
   assert.equal(c('개혁신당 신년 인사회'), 'R'); assert.equal(c('조국혁신당 신년 인사회'), 'L'); assert.equal(c('MBC 연예대상'), '')
   assert.equal(political('조국 수호 의지 다진 육군').length, 0); assert.ok(leanFeatures('李 대통령 신년사').m.length === 1)
 })
+test('동명이인과 방송 진행자를 정치인으로 읽지 않는다', () => {
+  for (const t of ['새내기 DJ 이엘에게 신신당부', '"CES혁신상에 대통령표창"…세라젬', '김재원, 삼성서울병원에 5000만원', '쿠바 공습 본 金, ICBM 실전배치 공개']) assert.equal(lean(t), null, t)
+  assert.notEqual(lean('민주 지도부, DJ·노무현 묘역 참배'), null)
+})

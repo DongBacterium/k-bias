@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { OUTLETS, type Section } from './feeds.ts'
+import { loadBig } from './big.ts'
 import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
 import { hint, learn, leisure } from './section.ts'
 import { levelOf, MODEL_ID, score } from '../src/engine/score.ts'
@@ -64,6 +65,7 @@ if (fx > 0) {
 
 // 요약문은 묶기에만 쓰고 공개 파일에는 싣지 않는다. 다음 실행을 위해 낱말 지문만 남긴다.
 const prev = read<Feed>('feed.json')
+const was = new Map((prev?.articles ?? []).map((a) => [a.i, a.t]))   // 제목이 바뀐 기사만 다시 재려고 적어 둔다
 const bodies = new Map<string, string>()
 const byId = new Map<string, Article>()
 const seenTitle = new Map<string, string>()
@@ -100,7 +102,13 @@ for (const it of items) {
   byId.set(i, a); seenTitle.set(kt, i); if (it.body) bodies.set(i, it.body); fresh.push(i)
 }
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
-for (const a of byId.values()) { a.p = score(a.t).pct; const l = lean(a.t); if (l === null) delete a.l; else a.l = l }
+const big = await loadBig(process.env.BIG_DIR), engine = big ? `big/${big.id}` : `${MODEL_ID}/${LEAN_ID}`
+const set = (a: Article, p: number, l: number | null) => { a.p = p; if (l === null) delete a.l; else a.l = l }
+if (big) {
+  // 이미 잰 제목은 다시 재지 않는다
+  const todo = [...byId.values()].filter((a) => prev?.m !== engine || was.get(a.i) !== a.t), t0 = Date.now()
+  const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => set(a, r[k].p, r[k].l)); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
+} else for (const a of byId.values()) set(a, score(a.t).pct, lean(a.t))
 const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h === 'etc' ? h : a.s !== 'all' ? a.s : h ?? (leisure(a.t) ? 'etc' as const : null); return c ? [{ t: a.t, c }] : [] })
 const guess = learn(known)
 for (const a of byId.values()) if (a.s === 'all') { const c = hint(a.u) ?? (leisure(a.t) ? 'etc' : guess(a.t)); if (c && c !== 'etc') { a.s = c; a.g = 1 } }
@@ -138,7 +146,7 @@ for (const x of [...issues].sort((a, b) => b.a.length - a.a.length)) {
 
 const outlets: Feed['outlets'] = {}
 for (const o of OUTLETS) if (articles.some((a) => a.o === o.id)) outlets[o.id] = { name: o.name, type: o.type, home: o.home }
-const feed: Feed = { v: 1, at: now, outlets, articles, issues }
+const feed: Feed = { v: 1, at: now, m: engine, outlets, articles, issues }
 
 let daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
 const count = (a: Article) => {
@@ -149,7 +157,6 @@ const count = (a: Article) => {
   if (a.l !== undefined) { r[6]++; r[7] += a.l; r[8 + 'LMR'.indexOf(sideOf(a.l))]++ }
 }
 // 점수 모델이 바뀌면 예전 점수와 섞이지 않게, 남아 있는 기사로 다시 센다
-const engine = `${MODEL_ID}/${LEAN_ID}`
 if (daily.m !== engine) { daily = { v: 1, m: engine, days: {} }; articles.forEach(count) }
 else for (const i of fresh) { const a = art.get(i); if (a) count(a) }
 for (const d of Object.keys(daily.days).sort().slice(0, -30)) delete daily.days[d]
