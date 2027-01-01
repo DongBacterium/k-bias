@@ -30,7 +30,7 @@ const OPINION = /[\[(<【](사설|칼럼|기고|시론|시평|기자수첩|기�
 const AD = /초특가|최저가|특가 판매|\d+% ?할인 ?판매|공동구매/
 
 export function parseTitle(raw: string): Parsed {
-  const t = decode(raw)
+  const t = decode(raw).replace(/[\uf900-\ufaff]/g, (c) => c.normalize('NFKC')) // 李·金 등의 호환용 한자를 보통 한자로
   const breaking = /[\[(<【]?(속보|긴급)[\])>】]/.test(t) || /^속보[:\s]/.test(t)
   const exclusive = /[\[(<【]단독[\])>】]/.test(t)
   const kind: Kind = AD.test(t) ? 'ad' : NOTICE.test(t) || FILLER.test(t) ? 'notice' : PHOTO.test(t + ' ') ? 'photo' : OPINION.test(t) ? 'opinion' : 'news'

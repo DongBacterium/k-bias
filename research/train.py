@@ -38,14 +38,14 @@ class Model:
             js = [s.V[g] for g in r['g'] if g in s.V]; w = 1 / np.sqrt(max(1, len(r['g'])))
             for j in js: I.append(a); J.append(j); D.append(w * s.idf[j])
         return csr_matrix((D, (I, J)), (len(rows), len(s.V)))
-    def fit(s, rows, y):
+    def fit(s, rows, y, w=None):
         s.keys = sorted({k for r in rows for k in r['f']}); s.sd = np.ones(len(s.keys))
         M = np.array([[r['f'].get(k, 0) for k in s.keys] for r in rows], float); s.sd = np.maximum(M.std(0), .12)
-        X = s.fmat(rows); s.m1 = Ridge(alpha=s.a1, positive=True).fit(X, y); res = y - s.m1.predict(X)
+        X = s.fmat(rows); s.m1 = Ridge(alpha=s.a1, positive=True).fit(X, y, w); res = y - s.m1.predict(X)
         c = collections.Counter(g for r in rows for g in r['g'])
         s.V = {g: j for j, g in enumerate(sorted(g for g, k in c.items() if k >= s.mind))}
         s.idf = np.array([np.log(1 + len(rows) / c[g]) for g in s.V])
-        s.m2 = Ridge(alpha=s.a2).fit(s.gmat(rows), res); return s
+        s.m2 = Ridge(alpha=s.a2).fit(s.gmat(rows), res, w); return s
     def raw(s, rows): return (s.m1.predict(s.fmat(rows)) + s.w2 * s.m2.predict(s.gmat(rows)))
     def predict(s, rows): return squash(s.raw(rows))
 def metrics(p, y, lv, ci=False):
@@ -60,6 +60,10 @@ def cv(rows, y, groups, **kw):
     for tr, te in GroupKFold(6).split(rows, y, groups):
         p[te] = Model(**kw).fit([rows[i] for i in tr], y[tr]).predict([rows[i] for i in te])
     return p
+def save(m, ev, path, top=7000):
+    w2 = m.m2.coef_ * m.idf * m.w2; keep = np.argsort(-np.abs(w2))[:top]; inv = {j: k for k, j in m.V.items()}
+    json.dump(dict(v=2, b=round(float(m.m1.intercept_ + m.m2.intercept_), 2), f={k: round(float(c / s * (-1 if k in NEG else 1)), 2) for k, c, s in zip(m.keys, m.m1.coef_, m.sd) if c > 1e-3},
+      g={inv[j]: round(float(w2[j]), 1) for j in sorted(keep, key=lambda j: inv[j]) if abs(w2[j]) >= .5}, eval=ev), open(path, 'w'), ensure_ascii=False, separators=(',', ':'))
 if __name__ == '__main__':
     a = sys.argv[1:]; tr = load(a[0]); ltr = np.array([r['level'] for r in tr]); y = PCT[ltr]; g = groups_of(tr)
     best = None
@@ -74,7 +78,4 @@ if __name__ == '__main__':
     if '--cverrors' in a:
         pc = cv(tr, y, g, **best[0])
         for i in np.argsort(-np.abs(pc - y))[:60]: print(f'{pc[i]:4.0f} 정답{y[i]:3.0f}', tr[i]['title'], tr[i]['hits'])
-    if '--save' in a:
-        w2 = m.m2.coef_ * m.idf * m.w2; keep = np.argsort(-np.abs(w2))[:7000]; inv = {j: k for k, j in m.V.items()}
-        json.dump(dict(v=2, b=round(float(m.m1.intercept_ + m.m2.intercept_), 2), f={k: round(float(c / s * (-1 if k in NEG else 1)), 2) for k, c, s in zip(m.keys, m.m1.coef_, m.sd) if c > 1e-3},
-          g={inv[j]: round(float(w2[j]), 1) for j in sorted(keep, key=lambda j: inv[j]) if abs(w2[j]) >= .5}, eval={**M, 'train': len(tr)}), open(a[a.index('--save') + 1], 'w'), ensure_ascii=False, separators=(',', ':'))
+    if '--save' in a: save(m, {**M, 'train': len(tr)}, a[a.index('--save') + 1])

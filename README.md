@@ -24,3 +24,7 @@ node collector/run.ts public/data    # 뉴스 수집 (설치 없이 실행 가�
 npm test
 research/run.sh --save ../src/engine/model.json   # 점수 모델 다시 학습
 ```
+
+## 쓴 자료
+
+점수 엔진을 가르칠 때 [KLUE-RoBERTa](https://huggingface.co/klue/roberta-large)(KLUE 팀, CC BY-SA 4.0)를 이 저장소의 채점 자료로 추가 학습시켜 썼습니다.
