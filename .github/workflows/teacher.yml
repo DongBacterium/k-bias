@@ -1,0 +1,42 @@
+name: 큰 모델로 채점
+on:
+  push:
+    branches: [research]
+permissions:
+  contents: write
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [klue/roberta-base, klue/roberta-large]
+        run: [f0, f1, f2, f3, f4, s0, s1, s2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scikit-learn scipy
+      - working-directory: research
+        run: |
+          mkdir -p t o
+          for f in train:labels test:test pool:pool; do node features.ts ${f#*:}.jsonl t/${f%:*}.jsonl; done
+          M=${{ matrix.model }}; python teacher.py $M ${{ matrix.run }} o/${M##*-}-${{ matrix.run }}.npz
+      - id: n
+        run: M=${{ matrix.model }}; echo "n=${M##*-}-${{ matrix.run }}" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.n.outputs.n }}", path: research/o }
+  save:
+    needs: learn
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: o, merge-multiple: true }
+      - run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan teacher-out; git rm -rqf .; git add o; git commit -qm '채점 결과'; git push -f origin teacher-out
