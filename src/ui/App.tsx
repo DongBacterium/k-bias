@@ -1,0 +1,319 @@
+import { AnimatePresence, motion, MotionConfig, useDragControls, useMotionValue, useTransform } from 'motion/react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { LEVELS, MODEL_EVAL } from '../engine/score.ts'
+import type { Article, Issue } from '../engine/types.ts'
+import { ago, applyNext, dots, refresh, SECTIONS, shareBase, usePolling, useStore, useView, type View } from './data.ts'
+import { ArticleRow, Breakdown, Chips, glue, haptic, Icon, IssueRow, Marked, Pct, PUSH, Seg, SPRING, Strip, Tap, useTick } from './parts.tsx'
+import { back, go, replace, usePath } from './router.ts'
+
+const TABS = [['/', '홈', Icon.home], ['/news', '새 기사', Icon.news], ['/check', '재보기', Icon.check], ['/outlets', '언론사', Icon.outlet]] as const
+const isTab = (p: string) => TABS.some(([t]) => t === p.split('?')[0])
+const useWide = () => { const q = matchMedia('(min-width: 1080px)'); const [w, s] = useState(q.matches); useEffect(() => { const f = () => s(q.matches); q.addEventListener('change', f); return () => q.removeEventListener('change', f) }); return w }
+
+export function App() {
+  usePolling(); useTick()
+  const p = usePath(), v = useView(), wide = useWide()
+  const { next, err } = useStore()
+  const tab = useRef('/'), under = useRef('/'), scroll = useRef<Record<string, number>>({})
+  const sheetId = p.startsWith('/a/') ? p.slice(3) : null
+  if (!sheetId) under.current = p
+  const page = under.current, cur = page.split('?')[0]
+  if (isTab(cur)) tab.current = cur
+  const pushed = !isTab(cur)
+  const prevTab = useRef(tab.current)
+  useEffect(() => {
+    if (prevTab.current !== tab.current) { scroll.current[prevTab.current] = scrollY; prevTab.current = tab.current; scrollTo(0, scroll.current[tab.current] ?? 0) }
+  })
+  const pick = (t: string) => { haptic(); if (t === tab.current && !pushed) scrollTo({ top: 0, behavior: 'smooth' }); else go(t) }
+  const detail = v && pushed ? <Pushed v={v} path={cur} wide={wide} /> : null
+  const fresh = next && v ? next.articles.filter((a) => !v.art.has(a.i)).length : 0
+  const a = sheetId && v ? v.art.get(sheetId) : null
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className={`shell ${wide ? 'wide' : ''}`}>
+        <nav className="tabs" aria-label="메뉴">
+          {wide && <Logo />}
+          {TABS.map(([t, n, ic]) => (
+            <motion.button key={t} type="button" aria-current={tab.current === t ? 'page' : undefined} whileTap={{ scale: 0.9 }} transition={SPRING} onClick={() => pick(t)}>
+              {tab.current === t && <motion.span layoutId="tab" className="thumb" transition={SPRING} />}
+              {ic(tab.current === t)}<span>{n}</span>
+            </motion.button>
+          ))}
+          {wide && <button type="button" className="how" onClick={() => go('/about')}>{Icon.info}<span>어떻게 재나요</span></button>}
+        </nav>
+        <motion.main animate={wide ? { x: 0, opacity: 1 } : { x: pushed ? '-22%' : 0, opacity: pushed ? 0.6 : 1 }} transition={PUSH} inert={pushed && !wide}>
+          {!v ? <Loading err={err} /> : (
+            <motion.div key={tab.current} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+              {tab.current === '/' ? <Home v={v} wide={wide} /> : tab.current === '/news' ? <News v={v} /> : tab.current === '/check' ? <Check v={v} init={new URLSearchParams(page.split('?')[1]).get('t') ?? ''} /> : <Outlets v={v} />}
+            </motion.div>
+          )}
+        </motion.main>
+        {wide && v && <aside>{detail ?? <IssuePage v={v} x={hot(v)[0]} wide />}</aside>}
+      </div>
+      <AnimatePresence>{!wide && detail && <PushPage key="push">{detail}</PushPage>}</AnimatePresence>
+      <AnimatePresence>
+        {fresh > 0 && !pushed && !sheetId && (tab.current === '/' || tab.current === '/news') && (
+          <motion.button key="fresh" type="button" className="fresh" initial={{ y: -60, x: '-50%' }} animate={{ y: 0, x: '-50%' }} exit={{ y: -60, x: '-50%' }} whileTap={{ scale: 0.95 }} transition={SPRING} onClick={() => { haptic('medium'); applyNext(); scrollTo({ top: 0, behavior: 'smooth' }) }}>새 기사 {fresh}개 보기</motion.button>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>{a && v && <Sheet key="sheet" onClose={() => back(under.current)}><ArticleSheet v={v} a={a} /></Sheet>}</AnimatePresence>
+      <Toast />
+    </MotionConfig>
+  )
+}
+
+const Logo = () => <span className="logo"><svg viewBox="0 0 512 512" aria-hidden><rect width="512" height="512" rx="130" fill="var(--ink)" /><g transform="rotate(-14 256 256)"><rect x="90" y="236" width="332" height="40" rx="20" fill="var(--card)" /><circle cx="338" cy="176" r="54" fill="var(--v2)" /></g></svg>K-BIAS</span>
+
+function Loading({ err }: { err: boolean }) {
+  return <div className="page">{err ? <div className="empty"><b>뉴스를 불러오지 못했어요</b><p>연결을 확인하고 다시 시도해 주세요.</p><Tap className="btn" onClick={() => refresh(true)}>다시 불러오기</Tap></div>
+    : <div aria-label="불러오는 중" aria-busy>{[...Array(5)].map((_, i) => <div key={i} className="sk" style={{ height: i ? 112 : 260 }} />)}</div>}</div>
+}
+
+function Pushed({ v, path, wide }: { v: View; path: string; wide: boolean }) {
+  const [, kind, id] = path.split('/')
+  if (kind === 'issue') { const x = v.issue.get(id); return x ? <IssuePage v={v} x={x} wide={wide} /> : <Gone wide={wide} /> }
+  if (kind === 'outlet' && v.feed.outlets[id]) return <OutletPage v={v} id={id} wide={wide} />
+  if (kind === 'about') return <About wide={wide} v={v} />
+  return <Gone wide={wide} />
+}
+const Gone = ({ wide }: { wide: boolean }) => <><Bar wide={wide} /><div className="empty"><b>지난 이슈예요</b><p>기사는 이틀 동안만 보여 드려요.</p><Tap className="btn" onClick={() => replace('/')}>홈으로</Tap></div></>
+
+function Bar({ wide, title, right }: { wide: boolean; title?: string; right?: ReactNode }) {
+  return <header className="bar">{wide ? <span /> : <Tap scale={0.88} className="ib" aria-label="뒤로" onClick={() => back('/')}>{Icon.back}</Tap>}<b>{title}</b>{right ?? <span className="ib" />}</header>
+}
+
+/** 오른쪽에서 밀려 들어오고, 왼쪽 가장자리를 끌면 돌아간다 */
+function PushPage({ children }: { children: ReactNode }) {
+  const c = useDragControls()
+  return (
+    <motion.section className="push" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={PUSH} drag="x" dragControls={c} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }}
+      onDragEnd={(_, i) => { if (i.offset.x > 110 || i.velocity.x > 500) back('/') }}>
+      <div className="edge" onPointerDown={(e) => c.start(e)} />
+      <div className="scroll">{children}</div>
+    </motion.section>
+  )
+}
+
+/** 아래에서 올라오는 창. 손잡이를 내리거나 배경을 누르면 닫힌다 */
+function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const c = useDragControls(), y = useMotionValue(0), dim = useTransform(y, [0, 420], [1, 0]), body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', k); document.documentElement.classList.add('lock')
+    return () => { removeEventListener('keydown', k); document.documentElement.classList.remove('lock') }
+  }, [onClose])
+  return (
+    <motion.div className="layer" initial="off" animate="on" exit="off">
+      <motion.div className="dim" style={{ opacity: dim }} variants={{ off: { opacity: 0 }, on: { opacity: 1 } }} onClick={onClose} />
+      <motion.div className="sheet" role="dialog" aria-modal style={{ y }} variants={{ off: { y: '100%' }, on: { y: 0 } }} transition={PUSH} drag="y" dragControls={c} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 1 }}
+        onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 600) onClose() }}>
+        <div className="grab" onPointerDown={(e) => c.start(e)}><i /></div>
+        <div className="inner" ref={body} onPointerDown={(e) => { if (body.current && body.current.scrollTop <= 0 && e.pointerType !== 'mouse' && (e.target as HTMLElement).closest('.hero-pct,.quoted')) c.start(e) }}>{children}</div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+let say: (s: string) => void = () => {}
+function Toast() {
+  const [m, s] = useState('')
+  useEffect(() => { let t = 0; say = (x) => { s(x); clearTimeout(t); t = window.setTimeout(() => s(''), 2000) } }, [])
+  return <AnimatePresence>{m && <motion.div className="toast" role="status" initial={{ y: 40, x: '-50%', opacity: 0 }} animate={{ y: 0, x: '-50%', opacity: 1 }} exit={{ y: 20, x: '-50%', opacity: 0 }} transition={SPRING}>{m}</motion.div>}</AnimatePresence>
+}
+async function share(text: string, hash: string) {
+  const url = `${shareBase}#${hash}`
+  try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); say('링크를 복사했어요') } } catch { /* 사용자가 취소 */ }
+}
+
+const H = 3600e3
+/** 많이 보도됐고, 새롭고, 언론사마다 많이 갈린 순서 */
+const hot = (v: View) => [...v.feed.issues].filter((x) => x.n >= 3).sort((a, b) => heat(v, b) - heat(v, a))
+const heat = (v: View, x: Issue) => (Math.min(x.n, 12) * 2.2 + (x.hi - x.lo) * 0.7) * Math.exp(-(v.feed.at - x.d) / (14 * H))
+
+function Home({ v, wide }: { v: View; wide: boolean }) {
+  const [sec, setSec] = useState(''), [by, setBy] = useState<'n' | 'gap' | 'new'>('n'), [more, setMore] = useState(20)
+  const brk = useMemo(() => { const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b); return (b.length >= 4 ? b : l).slice(0, 12) }, [v])
+  const top = useMemo(() => hot(v)[0], [v])
+  const list = useMemo(() => v.feed.issues.filter((x) => (!sec || x.s === sec) && (by !== 'gap' || x.n >= 3)).sort((a, b) => by === 'new' ? b.d - a.d : by === 'gap' ? (b.hi - b.lo) - (a.hi - a.lo) : b.n * Math.exp(-(v.feed.at - b.d) / (16 * H)) - a.n * Math.exp(-(v.feed.at - a.d) / (16 * H))), [v, sec, by])
+  const outs = Object.keys(v.feed.outlets).length
+  return (
+    <div className="page">
+      <header className="top">{wide ? <span /> : <Logo />}{!wide && <Tap scale={0.88} className="ib" aria-label="어떻게 재나요" onClick={() => go('/about')}>{Icon.info}</Tap>}</header>
+      <h1>이 뉴스, 해석이<br />얼마나 얹혔을까요?</h1>
+      <p className="lead">{outs}개 언론사 기사 {v.feed.articles.length.toLocaleString()}개를 재고 있어요 · {ago(v.feed.at)} 갱신</p>
+
+      <h2>방금 들어온 {brk[0]?.b ? '속보' : '기사'}</h2>
+      <div className="snap">{brk.map((a) => (
+        <Tap key={a.i} className="card brkc" onClick={() => go(`/a/${a.i}`)}>
+          <Pct p={a.p} /><span className="ttl"><Marked title={a.t} /></span><span className="meta">{v.feed.outlets[a.o]?.name}<i />{ago(a.d)}</span>
+        </Tap>))}
+      </div>
+
+      {top && <Hero v={v} x={top} />}
+
+      <h2>같은 사건, 다르게 쓴 제목</h2>
+      <div className="filters"><Chips id="sec" value={sec} onChange={(s) => { setSec(s); setMore(20) }} items={SECTIONS} /><Seg id="by" value={by} onChange={setBy} items={[['n', '많이 보도'], ['gap', '많이 갈림'], ['new', '최신']]} /></div>
+      <p className="note">숫자는 언론사들의 가운데 값, 점 하나는 언론사 한 곳이에요.</p>
+      <div className="list">{list.slice(0, more).map((x, i) => <IssueRow key={x.id} v={v} x={x} i={i} />)}</div>
+      {!list.length && <div className="empty"><p>지금은 여러 곳이 함께 다룬 이슈가 없어요.</p></div>}
+      {list.length > more && <Tap className="btn sub" onClick={() => setMore(more + 20)}>더 보기</Tap>}
+    </div>
+  )
+}
+
+function Hero({ v, x }: { v: View; x: Issue }) {
+  const d = useMemo(() => dots(v, x), [v, x]), A = x.a.map((i) => v.art.get(i)!).filter(Boolean).sort((a, b) => a.p - b.p)
+  const lo = A[0], hi = A[A.length - 1], name = (o: string) => v.feed.outlets[o]?.name ?? o
+  if (!lo || !hi) return null
+  return (
+    <Tap scale={0.985} className="card heroc" onClick={() => go(`/issue/${x.id}`)}>
+      <span className="k">많이 보도되고 제목이 갈린 이슈</span>
+      <span className="vs"><span><Pct p={lo.p} size="s" /><em>{name(lo.o)}</em><span className="ttl"><Marked title={lo.t} /></span></span><span><Pct p={hi.p} size="s" /><em>{name(hi.o)}</em><span className="ttl"><Marked title={hi.t} /></span></span></span>
+      <Strip items={d} names={name} />
+      <span className="meta">{x.n}곳 보도<i />{ago(x.d)}</span>
+    </Tap>
+  )
+}
+
+function News({ v }: { v: View }) {
+  const [sec, setSec] = useState(''), [by, setBy] = useState<'new' | 'plain' | 'much'>('new'), [n, setN] = useState(40), end = useRef<HTMLDivElement>(null)
+  const list = useMemo(() => v.feed.articles.filter((a) => (!sec || a.s === sec) && (by === 'new' || (!a.k && a.d > v.feed.at - 12 * H))).sort((a, b) => by === 'new' ? b.d - a.d : by === 'plain' ? a.p - b.p : b.p - a.p), [v, sec, by])
+  useEffect(() => { const o = new IntersectionObserver((e) => { if (e[0].isIntersecting) setN((x) => x + 40) }, { rootMargin: '800px' }); if (end.current) o.observe(end.current); return () => o.disconnect() }, [list])
+  return (
+    <div className="page">
+      <h1 className="solo">새 기사</h1>
+      <div className="filters stick"><Chips id="nsec" value={sec} onChange={(s) => { setSec(s); setN(40) }} items={SECTIONS} /><Seg id="nby" value={by} onChange={(s) => { setBy(s); setN(40) }} items={[['new', '최신'], ['plain', '담백한'], ['much', '많이 얹은']]} /></div>
+      {by !== 'new' && <p className="note">최근 12시간 기사 가운데 골랐어요.</p>}
+      <div className="list">{list.slice(0, n).map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div>
+      {list.length > n && <div ref={end} className="sk" style={{ height: 90 }} />}
+    </div>
+  )
+}
+
+const SAMPLES = ['시의회, 버스요금 200원 인상안 의결', '결국 터졌다…버스요금 폭탄에 서민만 피눈물', '시의회 "요금 인상 불가피"…시민단체 "졸속 강행 철회하라"']
+function Check({ v, init }: { v: View; init: string }) {
+  const [t, setT] = useState(init), ta = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { if (init) setT(init) }, [init])
+  useEffect(() => { const e = ta.current; if (e) { e.style.height = 'auto'; e.style.height = `${e.scrollHeight}px` } }, [t])
+  const url = /^https?:\/\/\S+$/.test(t.trim()) ? t.trim() : ''
+  const hit = url ? v.feed.articles.find((a) => a.u.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0] === url.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0]) : null
+  const text = (hit ? hit.t : url ? '' : t).trim(), ready = text.replace(/\s/g, '').length >= 6
+  return (
+    <div className="page">
+      <h1 className="solo">제목을 넣으면<br />바로 재 드려요</h1>
+      <div className="card inp">
+        <textarea id="headline" ref={ta} rows={2} maxLength={200} value={t} placeholder="기사 제목을 붙여넣어 주세요" aria-label="기사 제목" onChange={(e) => setT(e.target.value.replace(/\n/g, ' '))} />
+        {t && <Tap scale={0.85} className="ib clr" aria-label="지우기" onClick={() => { setT(''); ta.current?.focus() }}>{Icon.x}</Tap>}
+      </div>
+      {!t && <div className="samples"><p className="note">예시로 먼저 볼까요?</p>{SAMPLES.map((s) => <Tap key={s} className="card smp" onClick={() => setT(s)}>{s}</Tap>)}</div>}
+      <AnimatePresence mode="popLayout">
+        {ready && <motion.div key="res" className="card res" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={SPRING}><Breakdown title={text} /></motion.div>}
+      </AnimatePresence>
+      {url && !hit && <div className="empty"><b>이 주소의 기사는 아직 없어요</b><p>기사 제목을 복사해 넣으면 바로 잴 수 있어요.</p></div>}
+      <p className="note foot">넣은 글은 이 기기에서만 계산하고 어디에도 보내지 않아요.</p>
+    </div>
+  )
+}
+
+interface OS { id: string; n: number; m: number; lv: number[] }
+function useOutletStats(days = 7): OS[] {
+  const { daily } = useStore()
+  return useMemo(() => {
+    const by = new Map<string, number[]>()
+    if (daily) for (const d of Object.keys(daily.days).sort().slice(-days)) for (const [o, r] of Object.entries(daily.days[d])) { const c = by.get(o) ?? [0, 0, 0, 0, 0, 0]; r.forEach((x, i) => { c[i] += x }); by.set(o, c) }
+    return [...by].map(([id, r]) => ({ id, n: r[0], m: Math.round(r[1] / r[0]), lv: r.slice(2) }))
+  }, [daily, days])
+}
+const Levels = ({ s }: { s: OS }) => <span className="lv" role="img" aria-label={LEVELS.map((L, i) => `${L.short} ${Math.round((s.lv[i] / s.n) * 100)}%`).join(', ')}>{s.lv.map((x, i) => x > 0 && <i key={i} className={`l${i}`} style={{ flexGrow: x }} title={`${LEVELS[i].short} ${Math.round((x / s.n) * 100)}%`} />)}</span>
+function Outlets({ v }: { v: View }) {
+  const st = useOutletStats(), [by, setBy] = useState<'name' | 'plain' | 'much'>('name')
+  const list = st.filter((s) => s.n >= 30 && v.feed.outlets[s.id]).sort((a, b) => by === 'name' ? v.feed.outlets[a.id].name.localeCompare(v.feed.outlets[b.id].name, 'ko') : by === 'plain' ? a.m - b.m : b.m - a.m)
+  return (
+    <div className="page">
+      <h1 className="solo">언론사별 제목 습관</h1>
+      <p className="lead">최근 7일 기사 제목의 평균이에요. 언론사의 정치 성향이나 기사 품질을 뜻하지 않아요.</p>
+      <div className="filters"><Seg id="oby" value={by} onChange={setBy} items={[['name', '가나다순'], ['plain', '담백한 순'], ['much', '많이 얹은 순']]} /></div>
+      <div className="legend">{LEVELS.map((L, i) => <span key={i}><i className={`sw l${i}`} />{L.short}</span>)}</div>
+      <div className="list">{list.map((s) => (
+        <Tap key={s.id} scale={0.98} className="row" onClick={() => go(`/outlet/${s.id}`)}>
+          <span className="body"><span className="ttl one">{v.feed.outlets[s.id].name}</span><Levels s={s} /><span className="meta">기사 {s.n.toLocaleString()}개</span></span><span className="pct m">{s.m}<small>%</small></span>
+        </Tap>))}
+      </div>
+      <p className="note foot">기사가 30개를 넘은 곳만 보여 드려요.</p>
+    </div>
+  )
+}
+
+function OutletPage({ v, id, wide }: { v: View; id: string; wide: boolean }) {
+  const o = v.feed.outlets[id], s = useOutletStats().find((x) => x.id === id), [n, setN] = useState(30)
+  const list = v.feed.articles.filter((a) => a.o === id)
+  return (
+    <><Bar wide={wide} title={o.name} />
+      <div className="page">
+        {s && <div className="card pad"><div className="hero-pct"><div className="n">{s.m}<small>%</small></div><div><b>최근 7일 평균</b><p>{o.type} · 기사 {s.n.toLocaleString()}개</p></div></div><Levels s={s} />
+          <div className="legend">{LEVELS.map((L, i) => <span key={i}><i className={`sw l${i}`} />{L.short} {Math.round((s.lv[i] / s.n) * 100)}%</span>)}</div></div>}
+        <h2>최근 기사</h2>
+        <div className="list">{list.slice(0, n).map((a) => <ArticleRow key={a.i} v={v} a={a} showOutlet={false} />)}</div>
+        {list.length > n && <Tap className="btn sub" onClick={() => setN(n + 30)}>더 보기</Tap>}
+      </div></>
+  )
+}
+
+function IssuePage({ v, x, wide }: { v: View; x?: Issue; wide: boolean }) {
+  const [sel, setSel] = useState<string | null>(null), name = (o: string) => v.feed.outlets[o]?.name ?? o
+  const d = useMemo(() => (x ? dots(v, x) : []), [v, x])
+  useEffect(() => setSel(null), [x?.id])
+  if (!x) return null
+  const A = x.a.map((i) => v.art.get(i)).filter((a): a is Article => !!a).sort((a, b) => a.p - b.p)
+  return (
+    <><Bar wide={wide} right={<Tap scale={0.88} className="ib" aria-label="공유" onClick={() => share(`${x.h}\n${x.n}개 언론사 제목의 프레이밍 ${x.lo}~${x.hi}%`, `/issue/${x.id}`)}>{Icon.share}</Tap>} />
+      <div className="page detail">
+        <h1 className="iss">{glue(x.h)}</h1>
+        <p className="lead">{x.n}곳이 보도했어요 · {ago(x.d)} · 가장 담백한 편인 {name(x.ho)} 제목이에요</p>
+        <div className="card pad"><Strip big items={d} names={name} sel={sel ?? d[d.length - 1]?.o} onSel={setSel} /></div>
+        {x.w.length > 1 && <><h2>여러 곳이 함께 쓴 말</h2><div className="words">{x.w.map((w) => <span key={w}>{w}</span>)}</div></>}
+        <h2>제목 {A.length}개 나란히 보기</h2>
+        <div className="list">{A.map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div>
+      </div></>
+  )
+}
+
+function ArticleSheet({ v, a }: { v: View; a: Article }) {
+  const x = v.issueOf.get(a.i), name = v.feed.outlets[a.o]?.name ?? a.o
+  const alt = x ? x.a.map((i) => v.art.get(i)!).filter((b) => b && b.i !== a.i && b.o !== a.o && b.p <= a.p - 10).sort((p, q) => p.p - q.p)[0] : undefined
+  return (
+    <>
+      <p className="src">{name}<i />{ago(a.d)}{a.k && <><i />의견 글</>}</p>
+      <Breakdown title={a.t}>
+        <div className="acts"><a className="btn tap" href={a.u} target="_blank" rel="noopener noreferrer" onClick={() => haptic('medium')}>원문 읽기</a><Tap className="btn sub" onClick={() => share(`${a.t}\n${name} · 프레이밍 ${a.p}%`, `/a/${a.i}`)}>공유하기</Tap></div>
+        {alt && <><h3>같은 사건을 더 담백하게 쓴 제목</h3><div className="list in"><ArticleRow v={v} a={alt} /></div></>}
+      </Breakdown>
+      {x && <Tap className="btn sub full" onClick={() => go(`/issue/${x.id}`)}>{x.n}곳 제목 나란히 보기</Tap>}
+      <p className="note foot">제목의 표현만 잰 값이에요. 기사 내용이 맞는지 틀린지를 뜻하지 않아요.</p>
+    </>
+  )
+}
+
+function About({ wide, v }: { wide: boolean; v: View }) {
+  const e = MODEL_EVAL
+  return (
+    <><Bar wide={wide} title="어떻게 재나요" />
+      <div className="page prose">
+        <h1 className="iss">누가 썼는지는 보지 않고<br />어떻게 썼는지만 봐요</h1>
+        <p>프레이밍 %는 제목이 사실 위에 해석을 얼마나 얹었는지를 나타내요. 0%에 가까우면 누가, 무엇을, 언제만 전한 제목이고, 100%에 가까우면 읽는 사람의 판단을 대신 정해 주는 제목이에요.</p>
+        <h2>이런 표현이 점수를 움직여요</h2>
+        <ul className="plainlist">{[['평가하는 말', '꼼수, 강행, 볼모처럼 잘잘못을 먼저 정하는 말'], ['감정을 건드리는 말', '충격, 공포, 피눈물처럼 느낌을 앞세우는 말'], ['싸움으로 그리는 말', '맹공, 내홍처럼 의견 차이를 전투로 바꾸는 말'], ['부풀리는 비유', '폭탄, 늪처럼 크기를 키우는 말'], ['따옴표에 실은 주장', '한쪽 주장만 그대로 옮긴 제목'], ['궁금증을 낚는 말', '핵심을 숨기고 누르게 하는 말']].map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul>
+        <h2>중립을 지키려고 이렇게 해요</h2>
+        <ul className="plainlist"><li><b>언론사 이름을 가리고 재요</b><span>점수 계산에는 제목만 들어가요.</span></li><li><b>보수·진보 딱지를 붙이지 않아요</b><span>같은 표현이면 누구를 다루든 같은 기준으로 재요.</span></li><li><b>정당 색을 피했어요</b><span>화면 색이 어느 쪽으로도 읽히지 않게 했어요.</span></li><li><b>한 언론사에 한 표만 줘요</b><span>이슈 점수는 언론사별 가운데 값으로 내요.</span></li></ul>
+        <h2>얼마나 정확한가요?</h2>
+        <p>실제 기사 제목 {(e.train ?? 0) + (e.n ?? 0)}개를 언론사를 가린 채 AI가 6단계로 읽고 기준을 만들었어요. 그중 학습에 쓰지 않은 {e.n}개로 확인했어요.</p>
+        <div className="stats"><div><b>{Math.round((e.within1 ?? 0) * 100)}%</b><span>6단계 중 한 단계 안으로 맞힌 비율</span></div><div><b>{Math.round((e.auc2 ?? 0) * 100)}%</b><span>두 제목 중 해석을 얹은 쪽을 맞힌 비율</span></div><div><b>±{Math.round(e.mae ?? 0)}%p</b><span>평균 오차</span></div></div>
+        <p>사람 전문가가 검증한 값은 아직 아니에요. 그래서 몇 %p 차이보다는 나란히 놓고 비교하는 데 쓰는 게 좋아요.</p>
+        <h2>이런 건 못 재요</h2>
+        <ul className="plainlist"><li><b>사실 여부</b><span>담백한 제목도 틀릴 수 있어요.</span></li><li><b>빠진 내용</b><span>무엇을 쓰지 않았는지는 제목만으로 알 수 없어요.</span></li><li><b>비꼬는 말</b><span>반어나 말장난은 자주 놓쳐요.</span></li></ul>
+        <h2>어디서 가져오나요?</h2>
+        <p>{Object.values(v.feed.outlets).map((o) => o.name).join(', ')}이 공개한 RSS에서 제목과 링크를 가져와요. 기사 본문은 싣지 않고 원문으로 연결해 드려요.</p>
+      </div></>
+  )
+}

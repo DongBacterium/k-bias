@@ -38,6 +38,9 @@ if (fx > 0) {
       const j = jobs[k++], t0 = Date.now()
       try {
         const got = parseFeed(await getFeed(j.u), j.s)
+        // 한국 시각을 GMT로 잘못 적은 피드는 기사들이 미래로 나온다. 피드 전체를 9시간 당긴다
+        const last = Math.max(...got.map((g) => g.date).filter(Number.isFinite))
+        if (last > now + 20 * 60e3 && last - 9 * 3600e3 < now + 20 * 60e3) for (const g of got) g.date -= 9 * 3600e3
         for (const g of got) items.push({ ...g, outlet: j.o })
         status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(got.length ? {} : { e: '기사 없음' }) })
       } catch (e) {
@@ -61,7 +64,7 @@ const SEC_RANK: Record<Section, number> = { politics: 3, world: 3, economy: 2, s
 const fresh: string[] = []
 for (const it of items) {
   let d = it.date
-  if (!Number.isFinite(d)) d = now
+  if (!Number.isFinite(d)) { if (!prev) continue; d = now }
   if (d > now + 10 * 60e3) d = now           // 미래 시각으로 내려오는 기사(예약 발행·시간대 오류)
   if (d < cut) continue
   const i = hash(it.outlet + it.url.replace(/[?&](utm_[^&]+|ref=[^&]+|plink=[^&]+|cooper=[^&]+)/g, ''))
@@ -70,6 +73,7 @@ for (const it of items) {
   if (same) {
     if (it.body) bodies.set(same.i, it.body)
     if (SEC_RANK[it.section] > SEC_RANK[same.s]) same.s = it.section
+    if (Number.isFinite(d) && d < same.d) same.d = d
     if (same.i === i && same.t !== it.title) { const r = score(it.title); same.t = it.title; same.p = r.pct; if (r.breaking) same.b = 1 }
     continue
   }
