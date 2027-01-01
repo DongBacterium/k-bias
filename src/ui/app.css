@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f3f4f6, #111214); --card: light-dark(#fff, #1c1d20); --raise: light-dark(#fff, #3d3f45);
-  --ink: light-dark(#17181b, #f4f5f7); --sub: light-dark(#565c64, #b0b5bd); --weak: light-dark(#6f767f, #8b919a);
+  --ink: light-dark(#17181b, #f4f5f7); --sub: light-dark(#565c64, #b0b5bd); --weak: light-dark(#626872, #8b919a);
   --line: light-dark(#e6e8eb, #2c2e32); --fill: light-dark(#eceef1, #2a2b2f); --press: light-dark(rgb(20 22 28 / .05), rgb(255 255 255 / .06));
   --l0: light-dark(#cfc8ee, #4b4274); --l1: light-dark(#a796ea, #6a58b4); --l2: light-dark(#7558dc, #917ae6); --l3: light-dark(#4522b4, #c3b3ff);
   --v2: #8f79f2; --m1: light-dark(#e9e3ff, #3a3164); --m2: light-dark(#cdbfff, #5a48a6);
@@ -58,7 +58,7 @@ mark { color: inherit; background: linear-gradient(transparent 52%, var(--m) 52%
 .strip.big { padding-bottom: 30px } .strip.big .axis { height: 16px; border-radius: 8px } .strip.big .dot { width: 16px; height: 16px; margin-inline-start: -8px; margin-bottom: 30px; box-shadow: 0 0 0 2px var(--card) } .strip.big .dot::before { content: ''; position: absolute; inset: -7px -3px } .strip.big .dot.on { z-index: 2; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink) }
 .tip { position: absolute; top: 0; translate: -50% 0; background: var(--ink); color: var(--card); border-radius: 11px; padding: 6px 12px; font-size: 15px; white-space: nowrap; pointer-events: none } .ends { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; font-size: 13px; color: var(--weak) }
 
-.tabs { position: fixed; z-index: 20; inset: auto 0 calc(10px + env(safe-area-inset-bottom)); margin: 0 auto; width: min(380px, calc(100vw - 32px)); height: var(--tab); display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 32px; background: light-dark(rgb(255 255 255 / .82), rgb(34 35 39 / .82)); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 0 0 .5px var(--line), 0 10px 32px rgb(0 0 0 / .13) }
+.tabs { position: fixed; z-index: 20; inset: auto 0 calc(10px + env(safe-area-inset-bottom)); margin: 0 auto; width: min(380px, calc(100vw - 32px)); height: var(--tab); display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 32px; background: light-dark(rgb(255 255 255 / .93), rgb(34 35 39 / .93)); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 0 0 .5px var(--line), 0 10px 32px rgb(0 0 0 / .13) }
 .tabs button { position: relative; display: grid; place-items: center; align-content: center; gap: 1px; font-size: 12px; font-weight: 600; color: var(--weak); border-radius: 27px } .tabs [aria-current] { color: var(--ink) } .tabs .thumb { position: absolute; inset: 0; border-radius: 27px; background: var(--press) } .tabs svg { position: relative }
 
 .push { position: fixed; inset: 0; z-index: 30; background: var(--bg); box-shadow: -12px 0 40px rgb(0 0 0 / .14) } .push .scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch } .push .page { max-width: 640px; margin: 0 auto; padding-bottom: calc(40px + env(safe-area-inset-bottom)) } .edge { position: absolute; z-index: 3; inset: 0 auto 0 0; width: 22px; touch-action: none }
