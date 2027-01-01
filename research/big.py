@@ -48,9 +48,9 @@ for ep in range(EP):
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.); opt.step(); sch.step(); opt.zero_grad(); tot += loss.item() * len(j)
     print(tag, ep, round((tot / len(order)) ** .5, 4), flush=True)
 if pair:
-    P = lambda k: predict([r['a'] for r in D[k]], [r['b'] for r in D[k]]); res = dict(held=held, ph=predict([A[i] for i in held], [B[i] for i in held]) if len(held) else [], test=P('test'), test2=P('test2'), pool=P('pool'))
+    P = lambda k: predict([r['a'] for r in D[k]], [r['b'] for r in D[k]]); res = dict(held=held, ph=predict([A[i] for i in held], [B[i] for i in held]) if len(held) else [], test=P('test'), test2=P('test2'), pool=[] if big else P('pool'))
 else: te = load('t/test.jsonl'); res = dict(test=predict([r['clean'] for r in te]), pool=predict([r['clean'] for r in pool]))
-if run[0] == 's' and not (pair and big):
+if run[0] == 's':
     import onnxruntime as ort; from onnxruntime.quantization import quantize_dynamic, QuantType
     net.eval(); e = enc(['가나다 라마바', '대통령 "국민"']); f = f'{out}/{tag}.fp.onnx'
     torch.onnx.export(net, (e['input_ids'], e['attention_mask']), f, input_names=['input_ids', 'attention_mask'], output_names=['y'], dynamic_axes={k: {0: 'b', 1: 'n'} for k in ('input_ids', 'attention_mask')} | {'y': {0: 'b'}}, opset_version=17, dynamo=False)
