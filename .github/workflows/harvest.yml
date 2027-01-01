@@ -16,9 +16,11 @@ jobs:
         with: { path: o, merge-multiple: true, run-id: "${{ steps.r.outputs.run }}", github-token: "${{ github.token }}" }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          ls -la o; sha256sum o/*.onnx o/tok/vocab.txt > o/sums.txt || true
+          ls -la o o/tok
+          python3 -c "import json; v=json.load(open('o/tok/tokenizer.json'))['model']['vocab']; open('o/vocab.txt','w').write('\n'.join(sorted(v,key=v.get)))"
+          cp o/tok/*.json /tmp; (cd o && sha256sum *.onnx vocab.txt > sums.txt)
           gh release view model >/dev/null 2>&1 || gh release create model --title '채점용 언어 모델' --notes 'KLUE-RoBERTa(CC BY-SA 4.0)를 이 저장소의 채점 자료로 추가 학습하고 8비트로 줄인 모델. 수집기가 내려받아 쓴다. 이 모델도 CC BY-SA 4.0으로 공개한다.' --latest=false
-          gh release upload model o/*.onnx o/tok/vocab.txt --clobber || true
+          gh release upload model o/*.onnx o/vocab.txt --clobber
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           mkdir k && cp o/*.npz o/*.json o/sums.txt k/
           git checkout -q --orphan big-out; git rm -rqf .; git add k; git commit -qm '학습 결과'; git push -qf origin big-out
