@@ -137,11 +137,15 @@ const heat = (v: View, x: Issue) => (Math.min(x.n, 12) * 2.2 + (x.hi - x.lo) * 0
 
 function Home({ v, wide }: { v: View; wide: boolean }) {
   const [sec, setSec] = useState(''), [by, setBy] = useState<'n' | 'lr' | 'gap' | 'new'>('n'), [more, setMore] = useState(20)
-  const brk = useMemo(() => { const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b); 
-    // 같은 사건의 속보가 줄지어 나오지 않게, 사건마다 가장 담백한 제목 하나만 보여 준다
+  const brk = useMemo(() => {
+    // 세 시간 안에 속보가 넉넉하면 속보만, 새벽처럼 뜸하면 여러 곳이 다룬 새 기사도 함께 보여 준다
+    const l = v.feed.articles.filter((a) => !a.k && a.d > v.feed.at - 12 * H), b = l.filter((a) => a.b && a.d > v.feed.at - 3 * H), only = b.length >= 4
+    // 같은 사건이 줄지어 나오지 않게, 사건마다 가장 담백한 제목 하나만 보여 준다
     const best = new Map<string, Article>()
-    for (const a of b.length >= 4 ? b : l.filter((x) => x.s !== 'all')) { const k = v.issueOf.get(a.i)?.id ?? a.i, o = best.get(k); if (!o || a.p < o.p) best.set(k, a) }
-    return [...best.values()].sort((x, y) => y.d - x.d).slice(0, 12)
+    for (const a of only ? b : l.filter((x) => x.b || v.issueOf.has(x.i))) { const k = v.issueOf.get(a.i)?.id ?? a.i, o = best.get(k); if (!o || a.p < o.p) best.set(k, a) }
+    const pick: { a: Article; g: Set<string> }[] = []
+    for (const a of [...best.values()].sort((x, y) => y.d - x.d)) { const g = grams2(a.t); if (!pick.some((x) => overlap(x.g, g) > 0.4)) pick.push({ a, g }); if (pick.length === 12) break }
+    return { only, list: pick.map((x) => x.a) }
   }, [v])
   const split = useMemo(() => sides(v)[0], [v]), top = useMemo(() => hot(v).find((x) => x.id !== split?.x.id), [v, split])
   const list = useMemo(() => by === 'lr' ? sides(v).map((s) => s.x).filter((x) => !sec || x.s === sec) : v.feed.issues.filter((x) => (!sec || x.s === sec) && (by !== 'gap' || x.n >= 3)).sort((a, b) => by === 'new' ? b.d - a.d : by === 'gap' ? (b.hi - b.lo) - (a.hi - a.lo) : b.n * Math.exp(-(v.feed.at - b.d) / (16 * H)) - a.n * Math.exp(-(v.feed.at - a.d) / (16 * H))), [v, sec, by])
@@ -152,8 +156,8 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       <h1>이 뉴스, 어느 쪽으로<br />얼마나 기울었을까요?</h1>
       <p className="lead">{outs}개 언론사 기사 {v.feed.articles.length.toLocaleString()}개를 재고 있어요 · {ago(v.feed.at)} 갱신</p>
 
-      <h2>방금 들어온 {brk[0]?.b ? '속보' : '기사'}</h2>
-      <div className="snap">{brk.map((a) => (
+      <h2>방금 들어온 {brk.only ? '속보' : '소식'}</h2>
+      <div className="snap">{brk.list.map((a) => (
         <Tap key={a.i} className="card brkc" onClick={() => go(`/a/${a.i}`)}>
           <span className="both"><Pct p={a.p} />{a.l !== undefined && <Tilt l={a.l} />}</span><span className="ttl"><Marked title={a.t} /></span><span className="meta">{v.feed.outlets[a.o]?.name}{(v.issueOf.get(a.i)?.n ?? 1) > 1 && ` 외 ${v.issueOf.get(a.i)!.n - 1}곳`}<i />{ago(a.d)}</span>
         </Tap>))}
@@ -248,6 +252,7 @@ function News({ v }: { v: View }) {
 
 /** 넣은 글과 겹치는 낱말이 많은 기사. 짧게 넣으면 검색처럼 쓸 수 있다 */
 const grams2 = (s: string) => { const t = s.replace(/[^가-힣A-Za-z0-9一-龥]/g, ''), o = new Set<string>(); for (let i = 0; i + 2 <= t.length; i++) o.add(t.slice(i, i + 2)); return o }
+const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, Math.min(a.size, b.size)) }
 function similar(v: View, text: string): Article[] {
   const q = grams2(text); if (q.size < 1) return []
   return v.feed.articles.flatMap((a) => { if (a.t === text) return []; const g = grams2(a.t); let k = 0; for (const x of q) if (g.has(x)) k++; const s = k / q.size; return s >= (q.size <= 4 ? 1 : 0.42) ? [{ a, s }] : [] }).sort((x, y) => y.s - x.s || y.a.d - x.a.d).slice(0, 8).map((x) => x.a)
