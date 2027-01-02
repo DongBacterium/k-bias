@@ -1,7 +1,7 @@
 name: 좌우 모델 학습
 on:
   push:
-    branches: [lean2]
+    branches: [lean3]
 permissions:
   contents: read
 jobs:
@@ -16,8 +16,6 @@ jobs:
           - { task: lean, model: large, run: s0 }
           - { task: lean, model: large, run: s1 }
           - { task: lean, model: large, run: s2 }
-          - { task: frame, model: large, run: s0 }
-          - { task: frame, model: large, run: s1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
