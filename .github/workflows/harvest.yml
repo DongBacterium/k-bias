@@ -10,10 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - id: r
-        run: echo "run=$(cat run.txt)" >> $GITHUB_OUTPUT
-      - uses: actions/download-artifact@v4
-        with: { path: o, merge-multiple: true, run-id: "${{ steps.r.outputs.run }}", github-token: "${{ github.token }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        # run.txt 한 줄에 하나: <실행 번호> <산출물 이름 정규식>
+        run: |
+          mkdir -p o
+          while read run pat; do
+            gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[]|select(.name|test(\"$pat\"))|[.id,.name]|@tsv" | while read id name; do gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > a.zip; unzip -qo a.zip -d o; rm a.zip; echo "$name"; done
+          done < run.txt
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           ls -la o o/tok
