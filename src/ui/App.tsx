@@ -124,7 +124,7 @@ function PushPage({ children }: { children: ReactNode }) {
 
 /** 아래에서 올라오는 창. 손잡이를 내리거나 배경을 누르면 닫힌다 */
 function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
-  const c = useDragControls(), y = useMotionValue(0), dim = useTransform(y, [0, 420], [1, 0]), body = useRef<HTMLDivElement>(null)
+  const c = useDragControls(), y = useMotionValue(0), dim = useTransform(y, (v: number | string) => (typeof v === 'number' ? 1 - Math.min(1, Math.max(0, v / 420)) : 1)), body = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     addEventListener('keydown', k); document.documentElement.classList.add('lock')
@@ -132,7 +132,8 @@ function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void
   }, [onClose])
   return (
     <motion.div className="layer" initial="off" animate="on" exit="off">
-      <motion.div className="dim" style={{ opacity: dim }} variants={{ off: { opacity: 0 }, on: { opacity: 1 } }} onClick={onClose} />
+      {/* 열고 닫을 때의 밝기와 손으로 내릴 때의 밝기를 한 요소에 걸면 처음 값 0에 멈춰서 둘로 나눈다 */}
+      <motion.div variants={{ off: { opacity: 0 }, on: { opacity: 1 } }} transition={{ duration: 0.22 }} onClick={onClose}><motion.div className="dim" style={{ opacity: dim }} /></motion.div>
       <motion.div className="sheet" role="dialog" aria-modal aria-label="기사 제목 분석" style={{ y }} variants={{ off: { y: '100%' }, on: { y: 0 } }} transition={PUSH} drag="y" dragControls={c} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 1 }}
         onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 600) onClose() }}>
         <div className="grab" onPointerDown={(e) => c.start(e)}><i /></div>
