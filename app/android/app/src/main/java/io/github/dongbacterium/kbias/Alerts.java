@@ -42,10 +42,10 @@ final class Alerts {
     }
 
     static void turnOn(Context c) {
-        prefs(c).edit().putBoolean("on", true).apply();
         c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, c.getString(R.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT));
         JobInfo job = new JobInfo.Builder(JOB, new ComponentName(c, AlertJob.class)).setPeriodic(15 * MIN).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build();
         c.getSystemService(JobScheduler.class).schedule(job);
+        prefs(c).edit().putBoolean("on", true).apply();
         // 켜자마자 지난 소식이 쏟아지지 않게, 지금 있는 것은 본 것으로 적어 둔다
         new Thread(() -> check(c, true)).start();
     }
