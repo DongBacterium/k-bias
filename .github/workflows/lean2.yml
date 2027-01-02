@@ -13,12 +13,11 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { task: lean, model: large, run: s0 }
-          - { task: lean, model: large, run: s1 }
-          - { task: lean, model: large, run: s2 }
-          - { task: lean, model: kf, run: s0 }
-          - { task: lean, model: kf, run: s1 }
-          - { task: lean, model: kf, run: s2 }
+          - { task: frame, model: kf, run: s0 }
+          - { task: frame, model: kf, run: s1 }
+          - { task: frame, model: kf, run: s2 }
+          - { task: lean, model: kf, run: s3 }
+          - { task: lean, model: kf, run: s4 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
