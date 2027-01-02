@@ -69,7 +69,7 @@ export function alerts(feed: Feed): Alert[] {
   return [...feed.issues].sort((p, q) => q.n - p.n).flatMap((x): Alert[] => {
     const A = x.a.map((i) => v.art.get(i)).filter((a): a is Article => !!a), d = Math.min(...A.map((a) => a.d)), s = S.get(x.id)
     if (x.n < 8 || feed.at - d > 3 * H || A.filter((a) => a.b).length < 2 || /로또|복권/.test(x.h)) return []
-    const P = A.map((a) => a.p), lean = s ? ` · 좌 ${-s.l.l!}%부터 우 ${s.r.l}%까지 갈렸어요` : ''
+    const P = A.map((a) => a.p), w = oneWay(v, x), lean = s ? ` · 좌 ${-s.l.l!}%부터 우 ${s.r.l}%까지 갈렸어요` : w ? ` · ${w.n}곳 가운데 ${w.k}곳이 ${w.side === 'L' ? '좌' : '우'}편향으로 읽혀요` : ''
     return [{ x: x.id, t: x.h, b: `${x.n}곳 보도 · 프레이밍 ${Math.min(...P)}%부터 ${Math.max(...P)}%까지${lean}`, d }]
   }).slice(0, 12)
 }

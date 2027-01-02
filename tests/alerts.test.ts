@@ -16,3 +16,7 @@ test('여러 곳이 막 다룬 속보만 알린다', () => {
   assert.equal(r[1].t, 'big 대표 제목'); assert.equal(r[1].b, '9곳 보도 · 프레이밍 5%부터 13%까지')
 })
 test('좌우로 갈린 이슈는 그 폭도 적는다', () => assert.match(alerts(feed(story('split', 8, 10, 2, [-40, 35])))[0].b, /좌 40%부터 우 35%까지 갈렸어요$/))
+test('한쪽으로만 읽히는 이슈는 그렇다고 적는다', () => {
+  const s = story('one', 8, 10); s.A.forEach((a, k) => { a.l = k < 7 ? -30 : 0 })
+  assert.match(alerts(feed(s))[0].b, /8곳 가운데 7곳이 좌편향으로 읽혀요$/); s.A.forEach((a) => { a.l = -a.l! }); assert.match(alerts(feed(s))[0].b, /7곳이 우편향으로 읽혀요$/)
+})
