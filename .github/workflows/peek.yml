@@ -1,0 +1,21 @@
+name: 학습 성적만 보기
+on:
+  push:
+    branches: [peek]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        # 모델은 올리지 않고 시험 점수와 토큰 사전 정보만 모은다
+        run: |
+          mkdir -p o k
+          while read run pat; do
+            gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[]|select(.name|test(\"$pat\"))|[.id,.name]|@tsv" | while read id name; do gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > a.zip; rm -rf o; mkdir o; unzip -qo a.zip -d o; rm a.zip; ls -la o o/tok; cp o/*.npz k/; cp o/*.json k/; mkdir -p k/tok-$name; for f in tokenizer_config.json special_tokens_map.json config.json; do cp o/tok/$f k/tok-$name/ 2>/dev/null || true; done; python3 -c "import json,sys; d=json.load(open('o/tok/tokenizer.json')); print({k:(v if k!='model' else {a:(b if a!='vocab' else len(b)) for a,b in v.items()}) for k,v in d.items() if k!='added_tokens'})" | cut -c1-3000; done
+          done < run.txt
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -q --orphan peek-out; git rm -rqf .; git add k; git commit -qm '학습 성적'; git push -qf origin peek-out
