@@ -59,11 +59,11 @@ export function ago(d: number, now = Date.now()) {
 export function tilts(v: View, x: Issue) {
   const by = new Map<string, number[]>()
   for (const i of x.a) { const a = v.art.get(i); if (a?.l !== undefined) by.set(a.o, [...(by.get(a.o) ?? []), a.l]) }
-  return [...by].map(([o, s]) => { s.sort((a, b) => a - b); const m = s.length >> 1; return { o, p: s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) } }).sort((a, b) => a.p - b.p)
+  return [...by].map(([o, s]) => { s.sort((a, b) => a - b); const m = s.length >> 1; return { o, n: s.length, p: s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) } }).sort((a, b) => a.p - b.p)
 }
 /** 이슈 안에서 언론사마다 점 하나: 그 언론사 기사들의 가운데 값 */
 export function dots(v: View, x: Issue) {
   const by = new Map<string, Article[]>()
   for (const i of x.a) { const a = v.art.get(i); if (a) by.set(a.o, [...(by.get(a.o) ?? []), a]) }
-  return [...by].map(([o, l]) => { const s = l.map((a) => a.p).sort((a, b) => a - b); const m = s.length >> 1; return { o, p: s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) } }).sort((a, b) => a.p - b.p)
+  return [...by].map(([o, l]) => { const s = l.map((a) => a.p).sort((a, b) => a - b); const m = s.length >> 1; return { o, n: s.length, p: s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) } }).sort((a, b) => a.p - b.p)
 }

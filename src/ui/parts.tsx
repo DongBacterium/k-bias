@@ -74,7 +74,7 @@ export function Tilt({ l, big = false }: { l: number; big?: boolean }) {
 }
 
 /** 언론사별 점 그림. 겹치는 점은 위로 쌓는다 */
-export function Strip({ items, names, big = false, sel, onSel, tilt = false }: { items: { o: string; p: number }[]; tilt?: boolean; names: (o: string) => string; big?: boolean; sel?: string | null; onSel?: (o: string) => void }) {
+export function Strip({ items, names, big = false, sel, onSel, tilt = false }: { items: { o: string; p: number; /** 그 언론사 제목 수 */ n?: number }[]; tilt?: boolean; names: (o: string) => string; big?: boolean; sel?: string | null; onSel?: (o: string) => void }) {
   const step = big ? 5 : 4
   const pos = useMemo(() => { const c = new Map<number, number>(); return items.map((x) => { const b = Math.round((tilt ? 50 + x.p / 2 : x.p) / step); const k = c.get(b) ?? 0; c.set(b, k + 1); return { ...x, x: Math.min(98, Math.max(2, b * step)), y: k } }) }, [items, step, tilt])
   const top = Math.max(0, ...pos.map((x) => x.y)), d = big ? 16 : 9
@@ -89,7 +89,7 @@ export function Strip({ items, names, big = false, sel, onSel, tilt = false }: {
           ? <motion.button key={x.o} type="button" className={c} style={st} initial={{ scale: 0 }} animate={{ scale: sel === x.o ? 1.25 : 1 }} transition={{ ...SPRING, delay: sel ? 0 : i * 0.025 }} onClick={() => { haptic(); onSel?.(x.o) }} onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSel?.(x.o) }} aria-label={`${names(x.o)} ${say(x.p)}`} />
           : <i key={x.o} className={c} style={st} />
       })}
-      {big && cur && <motion.div layout="position" className="tip" style={{ left: `${Math.min(82, Math.max(18, cur.x))}%` }} transition={SPRING}>{names(cur.o)} <b>{say(cur.p)}</b></motion.div>}
+      {big && cur && <motion.div layout="position" className="tip" style={{ left: `${Math.min(82, Math.max(18, cur.x))}%` }} transition={SPRING}>{names(cur.o)}{(cur.n ?? 1) > 1 && ` 제목 ${cur.n}개`} <b>{say(cur.p)}</b></motion.div>}
       {big && <div className="ends">{tilt ? <><span>좌편향</span><span>가운데</span><span>우편향</span></> : <><span>담백해요</span><span>많이 얹었어요</span></>}</div>}
     </div>
   )
