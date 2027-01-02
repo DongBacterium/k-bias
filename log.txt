@@ -1,0 +1,45 @@
+Sat Jan  2 22:16:09 KST 2027
+Performing Streamed Install
+Success
+Starting: Intent { cmp=io.github.dongbacterium.kbias/.MainActivity }
+text="K-BIAS"
+text="새 기사"
+text="K-BIAS"
+text="속보 알림"
+text="어떻게 재나요"
+text="이 뉴스, 어느 쪽으로 얼마나 기울었을까요?"
+text="36개 언론사 기사 5,632개를 재고 있어요 · 3분 전 갱신"
+text="방금 들어온 속보"
+누름 속보 알림": 881 136
+못 찾음 permission_allow_button
+일정: 5
+    <0>android::.schedulePersisted():
+    <0>com.android.providers.settings::.schedulePersisted():
+    <0>io.github.dongbacterium.kbias::.schedulePersisted():
+    <0>com.android.settings::.schedulePersisted():
+    <0>android::.schedulePersisted():
+Running job [FORCED]
+알림: 3
+          android.title=String (정부, 국제유가 급등 시 휘발유 최고가격제 재도입 검토)
+          android.text=String (33곳 보도 · 프레이밍 5%부터 31%까지)
+          android.title=String (Serial console enabled)
+          android.text=String (Performance is impacted. To disable, check bootloader.)
+누름 곳 보도: 540 780
+text="K-BIAS"
+text="새 기사"
+text="K-BIAS"
+text="속보 알림"
+text="어떻게 재나요"
+text="이 뉴스, 어느 쪽으로 얼마나 기울었을까요?"
+text="36개 언론사 기사 5,632개를 재고 있어요 · 4분 전 갱신"
+text="방금 들어온 속보"
+text="프레이밍 7퍼센트, 담백 파키스탄·이란 외무장관 통화…중재 시도 매일경제 외 1곳 56분 전"
+text="프레이밍 4퍼센트, 담백 올해 첫 로또 1등 '3, 6, 15, 25, 35, 42'…2등 보너스번호 '21' 머니투데이 외 11곳 1시간 전"
+text="프레이밍 34퍼센트, 살짝 미사일 한 발에 2만3000명 사망?…이란 공습 직후 美가 푼 기밀문건 세계일보 외 1곳 2시간 전"
+text="같은 사건, 다르게 쓴 제목"
+두 번째 뒤 알림: 0
+뒤로 한 번: 1
+누름 속보 알림": 881 136
+끈 뒤 일정: 0
+뒤로 두 번:     mResumedActivity: ActivityRecord{dbb0e9d u0 com.android.launcher3/.uioverrides.QuickstepLauncher t8}
+3
