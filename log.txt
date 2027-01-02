@@ -1,0 +1,12 @@
+Performing Streamed Install
+Success
+    versionName=133.0.6943.137
+Starting: Intent { act=android.intent.action.SEND typ=text/plain cmp=io.github.dongbacterium.kbias/.MainActivity (has extras) }
+s1: text="K-BIAS" text="새 기사" text="재보기" text="언론사" text="제목을 넣으면 바로 재 드려요" text="지우기" text="68%" text="많이 얹었어요" text="특정한 시선을 강하게 권하는 제목이에요." text="우편향" text="보수 진영에 유리하게 읽혀요" text="우편향 55퍼센트" text="외면한 폭주" text="왜 우편향인가요?" 
+s2: text="K-BIAS" text="새 기사" text="재보기" text="언론사" text="K-BIAS" text="속보 알림" text="어떻게 재나요" text="이 뉴스, 어느 쪽으로 얼마나 기울었을까요?" text="36개 언론사 기사 5,637개를 재고 있어요 · 6분 전 갱신" 
+s3: text="K-BIAS" text="새 기사" text="재보기" text="언론사" text="제목을 넣으면 바로 재 드려요" text="대통령실 새해 첫 일정은 현충원 참배" text="지우기" text="담백해요" text="사실 전달에 가까운 제목이에요." text="치우침 거의 없음" text="어느 진영 편으로도 읽히지 않아요" text="좌우 치우침 거의 없음" text="대통령실 새해 첫 일정은 현충원 참배" text="왜 프레이밍이 4%인가요?" 
+Starting: Intent { act=android.intent.action.VIEW cmp=io.github.dongbacterium.kbias/.MainActivity (has extras) }
+s4: text="K-BIAS" text="새 기사" text="재보기" text="언론사" text="자세히 보기" text="정부, 국제유가 급등 시 휘발유 최고가격제 재도입 검토" text="33곳이 보도했어요 · 1시간 전 · 가장 담백한 편인 연합뉴스TV 제목이에요" text="오마이뉴스 5%" text="세계일보 5%" 
+s5: text="K-BIAS" text="새 기사" text="재보기" text="언론사" text="K-BIAS" text="속보 알림" text="어떻게 재나요" text="이 뉴스, 어느 쪽으로 얼마나 기울었을까요?" text="36개 언론사 기사 5,637개를 재고 있어요 · 7분 전 갱신" 
+s6: text="K-BIAS" text="인터넷에 연결되지 않았어요" text="연결되면 저절로 열려요." text="다시 시도" 
+s7: text="K-BIAS" text="새 기사" text="재보기" text="언론사" text="K-BIAS" text="속보 알림" text="어떻게 재나요" text="이 뉴스, 어느 쪽으로 얼마나 기울었을까요?" text="36개 언론사 기사 5,637개를 재고 있어요 · 8분 전 갱신" 
