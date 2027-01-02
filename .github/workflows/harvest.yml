@@ -15,16 +15,17 @@ jobs:
         run: |
           mkdir -p o
           while read run pat; do
-            gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[]|select(.name|test(\"$pat\"))|[.id,.name]|@tsv" | while read id name; do gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > a.zip; unzip -qo a.zip -d o; rm a.zip; echo "$name"; done
+            gh api "repos/${{ github.repository }}/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[]|select(.name|test(\"$pat\"))|[.id,.name]|@tsv" | while read id name; do gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > a.zip; rm -rf t; mkdir t; unzip -qo a.zip -d t; rm a.zip; case $name in *-kf-*) v=vocab-kf.txt;; *) v=vocab.txt;; esac
+              python3 -c "import json; v=json.load(open('t/tok/tokenizer.json'))['model']['vocab']; open('o/$v','w').write('\n'.join(sorted(v,key=v.get)))"; cp t/*.onnx t/*.npz t/*.json o/; echo "$name"; done
           done < run.txt
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          ls -la o o/tok
-          python3 -c "import json; v=json.load(open('o/tok/tokenizer.json'))['model']['vocab']; open('o/vocab.txt','w').write('\n'.join(sorted(v,key=v.get)))"
+          ls -la o
           pip install -q onnx; for f in o/*.onnx; do python3 conv.py s7 $f t.onnx && mv t.onnx $f; done   # VNNI가 없는 CPU에서도 같은 값이 나오게 한다
-          cd o; for f in *.onnx; do mv $f ${f%.onnx}-$(sha256sum $f | cut -c1-8).onnx; done; sha256sum *.onnx vocab.txt > sums.txt; cat sums.txt; cd ..
+          cd o; for f in *.onnx; do mv $f ${f%.onnx}-$(sha256sum $f | cut -c1-8).onnx; done; sha256sum *.onnx vocab*.txt > sums.txt; cat sums.txt; cd ..
           gh release view model >/dev/null 2>&1 || gh release create model --title '채점용 언어 모델' --notes 'KLUE-RoBERTa(CC BY-SA 4.0)를 이 저장소의 채점 자료로 추가 학습하고 8비트로 줄인 모델. 수집기가 내려받아 쓴다. 이 모델도 CC BY-SA 4.0으로 공개한다.' --latest=false
-          gh release upload model o/*.onnx o/vocab.txt --clobber
+          gh release edit model --notes 'KLUE-RoBERTa(CC BY-SA 4.0)와 KF-DeBERTa(MIT, 이름에 kf)를 이 저장소의 채점 자료로 추가 학습하고 8비트로 줄인 모델. 수집기가 내려받아 쓴다. KLUE-RoBERTa로 만든 모델은 CC BY-SA 4.0, KF-DeBERTa로 만든 모델은 MIT로 공개한다.'
+          gh release upload model o/*.onnx o/vocab*.txt --clobber
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           mkdir k && cp o/*.npz o/*.json o/sums.txt k/
           git checkout -q --orphan big-out; git rm -rqf .; git add k; git commit -qm '학습 결과'; git push -qf origin big-out
