@@ -79,6 +79,8 @@ const apart = (a: number[], b: number[]) => (a.length && b.length && !a.some((x)
  * 기사 대신 묶음을 세어 낱말 무게를 다시 정하고, 제목만으로 묶음끼리 한 번 더 견준다.
  */
 export function again(groups: Doc[][], min = 0.42, hours = 30): Doc[][] {
+  // 저마다 거의 모든 제목에 나오는 말이 상대에게는 없으면, 일어난 일이 비슷할 뿐 주인공이 다르다고 본다(두 기관의 개인정보 유출)
+  const own = (x: { core: string[] }, y: { all: Vec }) => x.core.some((k) => (y.all.get(k) ?? 0) < 0.06)
   let G = groups
   for (let round = 0; round < 3; round++) {
     const L = G.filter((c) => c.length >= 2), cd = new Map<string, number>()
@@ -86,13 +88,13 @@ export function again(groups: Doc[][], min = 0.42, hours = 30): Doc[][] {
       const v: Vec = new Map(), land = new Map<number, number>(); let told = 0
       for (const d of c) { for (const [k, w] of tokens(d.title)) if (k[0] !== '#' && w === 1) v.set(k, (v.get(k) ?? 0) + 1 / c.length); const l = lands(d.title); if (l.length) told++; for (const x of l) land.set(x, (land.get(x) ?? 0) + 1) }
       for (const k of v.keys()) cd.set(k, (cd.get(k) ?? 0) + 1)
-      return { c, v, t: Math.max(...c.map((d) => d.date)), land: [...land].filter(([, n]) => n >= told * 0.25).map(([x]) => x) }
+      return { c, v, core: [...v].filter(([, w]) => c.length >= 3 && w >= 0.8).map(([k]) => k), all: new Map(v), t: Math.max(...c.map((d) => d.date)), land: [...land].filter(([, n]) => n >= told * 0.25).map(([x]) => x) }
     })
     for (const x of info) { for (const [k, w] of x.v) x.v.set(k, w * Math.log(L.length / cd.get(k)!)); norm(x.v) }
     const pairs: [number, number, number][] = [], used = new Set<Doc[]>()
     for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
       if (Math.abs(info[a].t - info[b].t) > hours * 3600e3) continue
-      const s = dot(info[a].v, info[b].v) * apart(info[a].land, info[b].land); if (s > min + round * 0.03) pairs.push([s, a, b])
+      const s = dot(info[a].v, info[b].v) * apart(info[a].land, info[b].land) * (own(info[a], info[b]) && own(info[b], info[a]) ? 0.8 : 1); if (s > min + round * 0.03) pairs.push([s, a, b])
     }
     const made: Doc[][] = []
     for (const [, a, b] of pairs.sort((p, q) => q[0] - p[0])) if (!used.has(L[a]) && !used.has(L[b])) { used.add(L[a]).add(L[b]); made.push([...L[a], ...L[b]]) }
