@@ -60,6 +60,8 @@ jobs:
             git -C site commit -qm "뉴스 갱신 $(date -u +%FT%TZ)"
             git -C site push -qf origin next-$i:gh-pages
             [ "$PASSES" -gt 1 ] && sleep $(( 420 - ($(date +%s) - start) > 0 ? 420 - ($(date +%s) - start) : 0 )) || true
+            # 몇몇 언론사는 서버 주소에 따라 접속을 막는다. 두 곳 넘게 통째로 막혔으면 남은 차례를 기다리지 않고 새 서버로 넘어간다
+            node -e 'const o={};for(const f of JSON.parse(require("fs").readFileSync("site/data/status.json")).feeds)o[f.o]=o[f.o]||f.ok;process.exit(Object.values(o).filter((x)=>!x).length>=2?1:0)' || break
           done
       - name: 다음 수집 이어 부르기
         # 실패해도 이어 간다. 멈추려면 Actions 탭에서 이 작업을 끄면 된다
