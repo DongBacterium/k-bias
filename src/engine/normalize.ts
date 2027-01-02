@@ -13,7 +13,7 @@ export function decode(s: string): string {
   }
   // 일부 언론사 RSS는 '&'가 빠진 채 'quot;'처럼 내려온다
   t = t.replace(/(?<![a-z])(quot|hellip|middot|ldquo|rdquo|lsquo|rsquo|rarr|larr|ndash|mdash|uarr|darr|nbsp|amp);/gi, (_, n) => ENT[n.toLowerCase()])
-  return t.replace(/<[^>]{1,300}>/g, ' ').replace(/[\u200b\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+  return t.replace(/<[^>]{1,300}>/g, ' ').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()
 }
 function cp(n: number): string {
   try { return n > 31 ? String.fromCodePoint(n) : ' ' } catch { return '' }

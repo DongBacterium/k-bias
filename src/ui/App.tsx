@@ -114,7 +114,7 @@ function Bar({ wide, title, right }: { wide: boolean; title?: string; right?: Re
 function PushPage({ children }: { children: ReactNode }) {
   const c = useDragControls()
   return (
-    <motion.section className="push" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={PUSH} drag="x" dragControls={c} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }}
+    <motion.section className="push" aria-label="자세히 보기" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={PUSH} drag="x" dragControls={c} dragListener={false} dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }}
       onDragEnd={(_, i) => { if (i.offset.x > 110 || i.velocity.x > 500) back('/') }}>
       <div className="edge" onPointerDown={(e) => c.start(e)} />
       <div className="scroll">{children}</div>
