@@ -65,7 +65,9 @@ export async function loadBig(dir: string | undefined): Promise<Big | null> {
       async score(titles) {
         const mean = async (files: string[], f: (s: unknown) => Promise<number[]>, n: number) => { const o = new Array<number>(n).fill(0); for (const x of files) { const y = await f(await load(x)); y.forEach((v, i) => { o[i] += v / files.length }) } return o }
         const C = titles.map((t) => parseTitle(t).clean), A = titles.map((t) => mask(t)), B = titles.map((t) => mask(t, true)), pol = titles.flatMap((_, i) => (A[i] === B[i] ? [] : [i]))
-        const P = cfg.frame.length ? (await mean(cfg.frame, async (s) => (await run(s, C)).map((x) => 1 / (1 + Math.exp(-x))), C.length)).map((x) => Math.min(97, Math.max(1, Math.round(100 * x)))) : titles.map((t) => score(t).pct)
+        // 정치 제목은 두 진영을 맞바꾼 제목과 평균을 내서, 같은 표현이면 어느 쪽 이야기든 프레이밍 %가 같다
+        const X = [...C.map((c, i) => (A[i] === B[i] ? c : A[i])), ...pol.map((i) => B[i])], sig = (x: number) => 1 / (1 + Math.exp(-x))
+        const P = cfg.frame.length ? (await mean(cfg.frame, async (s) => { const y = (await run(s, X)).map(sig); pol.forEach((i, k) => { y[i] = (y[i] + y[C.length + k]) / 2 }); return y.slice(0, C.length) }, C.length)).map((x) => Math.min(97, Math.max(1, Math.round(100 * x)))) : titles.map((t) => score(t).pct)
         // 두 진영을 맞바꾼 제목과의 차이만 쓰므로 좌우가 정확히 대칭이다
         const V = await mean(cfg.lean, async (s) => { const a = await run(s, pol.map((i) => A[i])), b = await run(s, pol.map((i) => B[i])); return a.map((x, k) => Math.tanh((x - b[k]) / 2)) }, pol.length)
         const L = new Map(pol.map((i, k) => [i, leanPct(2 * V[k])]))

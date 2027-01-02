@@ -1,23 +1,36 @@
 {
-  "id": "lean-e36686cb",
+  "id": "l338e-1df4-2322",
+  "frame": [
+    "frame-large-s0-338e6c30.onnx"
+  ],
   "lean": [
-    "lean-base-s0-e36686cb.onnx"
+    "lean-large-s0-1df473aa.onnx",
+    "lean-large-s1-2322f2de.onnx"
   ],
   "pad": 1,
   "ort": "1.31.1",
   "files": {
-    "lean-base-s0-e36686cb.onnx": "e36686cb0853a4b990f5b8637b66413dfb18aa0e072d7a28f96c658495c93433",
+    "frame-large-s0-338e6c30.onnx": "338e6c300ace672274449b33c5a4c82770eebc0caf43d1bff01a12171eba451c",
+    "lean-large-s0-1df473aa.onnx": "1df473aa4bf61c833a74ff4d825e93061904c66b9d464a8f1dc4cb48ca95c0b0",
+    "lean-large-s1-2322f2de.onnx": "2322f2debee3ea2b120aab93e449083f77e94c76d64ebd797043ec664be4f910",
     "vocab.txt": "0645b9613784a5ae1305e9a89dd4e9058d91b242a626ede7663092df1708a646"
   },
   "eval": {
+    "frame": {
+      "n": 407,
+      "train": 1751,
+      "within1": 0.993,
+      "auc2": 0.958,
+      "mae": 6.86,
+      "rho": 0.866
+    },
     "lean": {
-      "n": 316,
-      "train": 468,
-      "pair": 0.939,
-      "ok": 0.713,
-      "wrong": 0.03,
-      "same": 0.747
+      "n": 346,
+      "train": 1728,
+      "pair": 0.936,
+      "ok": 0.832,
+      "wrong": 0.059,
+      "same": 0.812
     }
-  },
-  "frame": []
+  }
 }
