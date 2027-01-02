@@ -5,7 +5,15 @@ export interface RawItem { title: string; url: string; date: number; body: strin
 // 어느 사이트에도 운영자 정보를 보내지 않는 일반적인 이름을 쓴다
 const UA = 'Mozilla/5.0 (compatible; HeadlineReader/1.0)'
 
-export async function getFeed(url: string, ms = 12000): Promise<string> {
+/** 해외 서버에서 국내 사이트로 가는 길이 가끔 끊긴다. 연결하지 못했을 때만 한 번 더 시도한다 */
+export async function getFeed(url: string): Promise<string> {
+  try { return await once(url) } catch (e) {
+    const c = (e as { cause?: { code?: string } }).cause?.code ?? ''
+    if (!/CONNECT|RESET|SOCKET|EAI_AGAIN/.test(c)) throw e
+    await new Promise((r) => setTimeout(r, 1500)); return once(url)
+  }
+}
+async function once(url: string, ms = 12000): Promise<string> {
   const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/rss+xml, application/xml, text/xml, */*;q=0.5', 'accept-language': 'ko' }, signal: AbortSignal.timeout(ms), redirect: 'follow' })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   const buf = new Uint8Array(await r.arrayBuffer())
