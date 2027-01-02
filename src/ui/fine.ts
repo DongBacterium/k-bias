@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { cut, spans, wordsOf } from '../engine/explain.ts'
+import { cut, parts, spans } from '../engine/explain.ts'
 import { EVEN, leanPct, mask, mentions } from '../engine/lean.ts'
 import { parseTitle } from '../engine/normalize.ts'
 import { score } from '../engine/score.ts'
@@ -21,9 +21,9 @@ export function measure(title: string, m: Model): Scored | undefined {
   const lean = (t: string) => { const { a, b, pol } = both(t); return pol ? Math.tanh((m.lean!(a) - m.lean!(b)) / 2) : 0 }
   const f = frame(c), v = lean(c), pol = both(c).pol, out: Scored = { p: Math.min(97, Math.max(1, Math.round(f))) }
   if (pol) out.l = leanPct(2 * v)
-  const W = wordsOf(c), M = mentions(c), name = ([a, b]: [number, number]) => M.some((x) => x.start < b && x.end > a && x.end - x.start >= (b - a) * 0.5)
-  if (m.frame && out.p >= 25 && W.length > 2) out.w = spans(c, W, W.map((w) => (name(w) ? 0 : f - frame(cut(c, w)))), 4)
-  if (out.l !== undefined && Math.abs(out.l) >= EVEN && W.length > 2) { const s = Math.sign(v), y = spans(c, W, W.map((w) => (name(w) ? 0 : 80 * s * (v - lean(cut(c, w))))), 6); if (y.length) out.y = y }
+  const K = parts(c, mentions(c))
+  if (m.frame && out.p >= 25) out.w = K.length ? spans(c, K, K.map((w) => f - frame(cut(c, w))), 4) : []
+  if (out.l !== undefined && Math.abs(out.l) >= EVEN && K.length) { const s = Math.sign(v), y = spans(c, K, K.map((w) => 80 * s * (v - lean(cut(c, w)))), 6); if (y.length) out.y = y }
   return out
 }
 

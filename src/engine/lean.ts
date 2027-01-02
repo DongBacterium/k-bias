@@ -136,7 +136,7 @@ export function lean(title: string, flip = false, day?: string): number | null {
   return leanPct(a + g / Math.sqrt(k.length)) || 0
 }
 
-export interface LeanWhy { camp: Camp; text: string; words: string[] }
+export interface LeanWhy { /** who = 누구의 말을 실었나, word = 붙은 말, tone = 말투 */ kind: 'who' | 'word' | 'tone'; camp: Camp; text: string; words: string[] }
 const CAMP = { L: '진보 진영', R: '보수 진영' } as const
 /** 기운 방향과 맞는 근거만 골라 쉬운 말로 적는다 */
 export function leanWhy(title: string, p: number): LeanWhy[] {
@@ -149,15 +149,18 @@ export function leanWhy(title: string, p: number): LeanWhy[] {
   const name = (x: Mention) => x.text
   for (const q of qs) {
     const sp = who.filter((x) => x.end <= q.s && !TARGET.test(t.slice(x.end, x.end + 24))).at(-1) ?? who.find((x) => x.start >= q.e && x.start - q.e < 14)
-    if (sp && sp.camp === win && !out.some((x) => x.words[0] === name(sp))) out.push({ camp: win, text: `${CAMP[win]}의 주장을 제목에 그대로 실었어요`, words: [name(sp)] })
-    else if (sp && sp.camp === lose && m.some((x) => x.camp === lose && x !== sp && x.role !== 'issue')) out.push({ camp: lose, text: `${CAMP[lose]} 안에서 나온 비판을 실었어요`, words: [name(sp)] })
+    if (sp && sp.camp === win && !out.some((x) => x.words[0] === name(sp))) out.push({ kind: 'who', camp: win, text: `${CAMP[win]}의 주장을 제목에 그대로 실었어요`, words: [name(sp)] })
+    else if (sp && sp.camp === lose && m.some((x) => x.camp === lose && x !== sp && x.role !== 'issue') && !out.some((x) => x.kind === 'who' && x.camp === lose && x.words[0] === name(sp))) out.push({ kind: 'who', camp: lose, text: `${CAMP[lose]} 안에서 나온 비판을 실었어요`, words: [name(sp)] })
   }
   const bad = new Set<string>(), good = new Set<string>(), near = (at: number, l: Mention[]) => l.some((x) => Math.abs(at - x.end) < 22 || Math.abs(x.start - at) < 22)
   for (const h of extract(title).hits) if (/^(judge|emotion|fight|figure)$/.test(h.cat) && !GOOD_ONE.test(h.text) && near(h.start, foes)) bad.add(h.text)
   for (const b of t.matchAll(BAD)) if (b[0].length > 1 && !/^(없|못|않|안)/.test(b[0]) && near(b.index, foes) && ![...bad].some((w) => w.includes(b[0]))) bad.add(b[0])
   for (const b of t.matchAll(GOOD)) if (near(b.index, pals)) good.add(b[0])
-  if (bad.size && foes.length) out.push({ camp: lose, text: `${CAMP[lose]} 쪽에 부정적인 말이 붙었어요`, words: [...bad].slice(0, 3) })
-  if (good.size && pals.length) out.push({ camp: win, text: `${CAMP[win]} 쪽에 좋은 말이 붙었어요`, words: [...good].slice(0, 3) })
-  if (!out.length) out.push({ camp: win, text: `${CAMP[win]}에 유리했던 제목들과 말투가 닮았어요`, words: [] })
-  return out.slice(0, 3)
+  if (bad.size && foes.length) out.push({ kind: 'word', camp: lose, text: `${CAMP[lose]} 쪽에 부정적인 말이 붙었어요`, words: [...bad].slice(0, 3) })
+  if (good.size && pals.length) out.push({ kind: 'word', camp: win, text: `${CAMP[win]} 쪽에 좋은 말이 붙었어요`, words: [...good].slice(0, 3) })
+  if (!out.length) out.push({ kind: 'tone', camp: win, text: `${CAMP[win]}에 유리했던 제목들과 말투가 닮았어요`, words: [] })
+  // 같은 이유가 여러 번 나오면 한 줄로 합친다
+  const one: LeanWhy[] = []
+  for (const x of out) { const z = one.find((y) => y.text === x.text); if (z) z.words = [...new Set([...z.words, ...x.words])]; else one.push(x) }
+  return one.slice(0, 3)
 }

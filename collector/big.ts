@@ -4,8 +4,8 @@
  */
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
-import { leanPct, mask, mentions, type Mention } from '../src/engine/lean.ts'
-import { cut, spans, wordsOf, type Span } from '../src/engine/explain.ts'
+import { leanPct, mask, mentions } from '../src/engine/lean.ts'
+import { cut, parts, spans, type Span } from '../src/engine/explain.ts'
 import { parseTitle } from '../src/engine/normalize.ts'
 import { MODEL_EVAL, score } from '../src/engine/score.ts'
 import type { Evals } from '../src/engine/types.ts'
@@ -43,9 +43,6 @@ export function tokenizer(vocab: string) {
   }
 }
 
-const LEADERS = /^(트럼프|바이든|시진핑|푸틴|김정은|젤렌스키|네타냐후|하메네이|다카이치|마두로|마차도|머스크)/
-const isName = (c: string, [a, b]: readonly [number, number], M: Mention[]) => LEADERS.test(c.slice(a, b)) || M.some((m) => m.start < b && m.end > a && m.end - m.start >= (b - a) * 0.5)
-
 export interface Big { id: string; eval: Evals; score(titles: string[]): Promise<{ p: number; l: number | null }[]>; /** 어느 말이 점수를 만들었는지: 그 말을 뺐을 때 내려가는 만큼 */ explain(titles: string[], got: { p: number; l: number | null }[]): Promise<{ w: Span[]; v: Span[] }[]> }
 export async function loadBig(dir: string | undefined): Promise<Big | null> {
   if (!dir || !cfg.lean.length || ![...cfg.frame, ...cfg.lean, 'vocab.txt'].every((f) => existsSync(`${dir}/${f}`))) return null
@@ -79,20 +76,15 @@ export async function loadBig(dir: string | undefined): Promise<Big | null> {
       },
       async explain(titles, got) {
         // 어절을 하나씩 뺀 제목을 다시 재서, 점수가 많이 내려가는 말을 찾는다. 빠르게 하려고 모델은 하나씩만 쓴다
-        const C = titles.map((t) => parseTitle(t).clean), words = C.map(wordsOf), sig = (x: number) => 1 / (1 + Math.exp(-x))
+        const C = titles.map((t) => parseTitle(t).clean), K = C.map((c) => parts(c, mentions(c))), sig = (x: number) => 1 / (1 + Math.exp(-x))
         const res = titles.map(() => ({ w: [] as Span[], v: [] as Span[] }))
-        const fi = titles.flatMap((_, i) => (cfg.frame.length && got[i].p >= 25 && words[i].length > 2 ? [i] : [])), fs = fi.flatMap((i) => [C[i], ...words[i].map((w) => cut(C[i], w))])
+        const fi = titles.flatMap((_, i) => (cfg.frame.length && got[i].p >= 25 && K[i].length ? [i] : [])), fs = fi.flatMap((i) => [C[i], ...K[i].map((w) => cut(C[i], w))])
         const fy = fs.length ? (await run(await load(cfg.frame.at(-1)!), fs)).map(sig) : []; let q = 0
-        // 사람이나 정당 이름을 프레이밍의 이유로 들지 않는다
-        for (const i of fi) { const base = fy[q++], M = mentions(C[i]); res[i].w = spans(C[i], words[i], words[i].map((w) => { const d = 100 * (base - fy[q++]); return isName(C[i], w, M) ? 0 : d }), 4) }
-        const li = titles.flatMap((_, i) => (Math.abs(got[i].l ?? 0) >= 20 && words[i].length > 2 ? [i] : [])), ls = li.flatMap((i) => [C[i], ...words[i].map((w) => cut(C[i], w))].flatMap((t) => [mask(t), mask(t, true)]))
+        for (const i of fi) { const base = fy[q++]; res[i].w = spans(C[i], K[i], K[i].map(() => 100 * (base - fy[q++])), 4) }
+        const li = titles.flatMap((_, i) => (Math.abs(got[i].l ?? 0) >= 20 && K[i].length ? [i] : [])), ls = li.flatMap((i) => [C[i], ...K[i].map((w) => cut(C[i], w))].flatMap((t) => [mask(t), mask(t, true)]))
         const ly = ls.length ? await run(await load(cfg.lean.at(-1)!), ls) : []; q = 0
         const val = () => { const x = Math.tanh((ly[q] - ly[q + 1]) / 2); q += 2; return 80 * x }
-        for (const i of li) {
-          const base = val(), s = Math.sign(got[i].l!), M = mentions(C[i])
-          // 진영 이름을 빼면 당연히 값이 사라지므로, 이름이 아닌 말만 본다
-          res[i].v = spans(C[i], words[i], words[i].map((w) => { const d = s * (base - val()); return isName(C[i], w, M) ? 0 : d }), 6)
-        }
+        for (const i of li) { const base = val(), s = Math.sign(got[i].l!); res[i].v = spans(C[i], K[i], K[i].map(() => s * (base - val())), 6) }
         return res
       },
     }

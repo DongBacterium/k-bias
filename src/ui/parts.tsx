@@ -160,8 +160,11 @@ export function Breakdown({ title, a, children }: { title: string; /** 언어 �
   }, [title, a]), l = useMemo(() => (a ? a.l ?? null : lean(title)), [a, title])
   const side = useMemo(() => {
     if (l === null) return []
-    const w = leanWhy(title, l), y = (a?.y ?? []).map(([s, e]) => r.clean.slice(s, e)).filter((x) => !w.some((z) => z.words.some((k) => x.includes(k) || k.includes(x))))
-    return [...w.filter((x) => x.words.length || !y.length), ...(y.length ? [{ text: w.some((x) => x.words.length) ? '이 말에서도 방향이 느껴져요' : '이 말에서 방향이 느껴져요', words: y }] : [])]
+    const y = (a?.y ?? []).map(([s, e]) => r.clean.slice(s, e)), hit = (k: string, x: string) => x.includes(k) || k.includes(x)
+    // 모델이 짚은 말이 있으면, 낱말 사전이 찾은 말은 모델도 짚은 것만 남긴다
+    const w = leanWhy(title, l).map((x) => (y.length && x.kind === 'word' ? { ...x, words: x.words.filter((k) => y.some((z) => hit(k, z))) } : x)).filter((x) => x.words.length > 0 || (x.kind === 'tone' && !y.length))
+    const rest = y.filter((z) => !w.some((x) => x.words.some((k) => hit(k, z))))
+    return rest.length ? [...w, { text: w.length ? '이 말에서도 방향이 느껴져요' : '이 말에서 방향이 느껴져요', words: rest }] : w
   }, [title, l, a, r])
   const L = LEVELS[r.level], max = Math.max(12, ...r.why.map((x) => x.points))
   return (
@@ -172,7 +175,7 @@ export function Breakdown({ title, a, children }: { title: string; /** 언어 �
         : <p className="side none">국내 정치 제목이 아니라서 좌우는 재지 않았어요.</p>}
       <p className="quoted"><Marked title={title} a={a} /></p>
       {children}
-      {side.length > 0 && <><h3>왜 {SIDE[sideOf(l!)]}인가요?</h3><ul className="why side-why">{side.map((x) => <li key={x.text + x.words[0]}><b>{x.text}</b>{x.words.length > 0 && <p>{x.words.map((w) => <mark key={w} className="m1">{w}</mark>)}</p>}</li>)}</ul></>}
+      {side.length > 0 && <><h3>왜 {SIDE[sideOf(l!)]}인가요?</h3><ul className="why side-why">{side.map((x) => <li key={x.text}><b>{x.text}</b>{x.words.length > 0 && <p>{x.words.map((w) => <mark key={w} className="m1">{w}</mark>)}</p>}</li>)}</ul></>}
       <h3>왜 프레이밍이 {r.pct}%인가요?</h3>
       {r.why.length ? <>
         {r.why[0].own && <p className="lead">이 말을 빼고 다시 재면 점수가 이만큼 내려가요.</p>}
