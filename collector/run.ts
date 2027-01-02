@@ -55,7 +55,7 @@ if (fx > 0) {
         const last = Math.max(...got.map((g) => g.date).filter(Number.isFinite))
         if (KST_AS_GMT.has(j.u) || (last > now + 20 * 60e3 && last - 9 * 3600e3 < now + 20 * 60e3)) for (const g of got) g.date -= 9 * 3600e3
         for (const g of got) items.push({ ...g, outlet: j.o })
-        status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(got.length ? {} : { e: '기사 없음' }), ...(got.length && !got.some((g) => Number.isFinite(g.date)) ? { e: `날짜를 읽지 못함: ${got[0].raw.slice(0, 60)}` } : {}) })
+        status.feeds.push({ o: j.o, u: j.u, ok: got.length > 0, n: got.length, ms: Date.now() - t0, ...(Number.isFinite(last) ? { d: Math.max(...got.map((g) => g.date).filter(Number.isFinite)) } : {}), ...(got.length ? {} : { e: '기사 없음' }), ...(got.length && !got.some((g) => Number.isFinite(g.date)) ? { e: `날짜를 읽지 못함: ${got[0].raw.slice(0, 60)}` } : {}) })
       } catch (e) {
         const er = e as Error & { cause?: { code?: string } }
         status.feeds.push({ o: j.o, u: j.u, ok: false, n: 0, ms: Date.now() - t0, e: String(er.cause?.code ?? er.message).slice(0, 80) })
