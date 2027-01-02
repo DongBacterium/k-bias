@@ -1,0 +1,17 @@
+127.0.0.1 - - [02/Jan/2027 13:45:14] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /assets/index-sRPmh31f.js HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /assets/index-DzR_enqw.css HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /?text=%EA%B5%AD%EB%AF%BC%EC%9D%98%ED%9E%98%20%22%EB%AF%BC%EC%A3%BC%EB%8B%B9%2C%20%EB%AF%BC%EC%83%9D%20%EC%99%B8%EB%A9%B4%ED%95%9C%20%ED%8F%AD%EC%A3%BC%22 HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] code 404, message File not found
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /data/first.json?t=59963250 HTTP/1.1" 404 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] code 404, message File not found
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /data/first.json?t=59963250 HTTP/1.1" 404 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /icon.svg HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /assets/layout-fetched-CGllN5mo.js HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /assets/measure-BdhoiqUo.js HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /icon.svg HTTP/1.1" 304 -
+127.0.0.1 - - [02/Jan/2027 13:45:15] "GET /assets/PretendardVariable.subset.88-CqX6JSgh.woff2 HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:16] "GET /assets/PretendardVariable.subset.89-DOzqWPpX.woff2 HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:16] "GET /assets/PretendardVariable.subset.91-Csm0YNoH.woff2 HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:16] "GET /assets/PretendardVariable.subset.90-BF7RiZjm.woff2 HTTP/1.1" 200 -
+127.0.0.1 - - [02/Jan/2027 13:45:16] "GET /assets/PretendardVariable.subset.87-Lzui2vbK.woff2 HTTP/1.1" 200 -
