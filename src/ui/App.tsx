@@ -6,6 +6,7 @@ import type { Article, Issue } from '../engine/types.ts'
 import { parseTitle } from '../engine/normalize.ts'
 import { ago, applyNext, dots, isNative, refresh, SECTIONS, shareBase, tilts, usePolling, useStore, useView, type View } from './data.ts'
 import { useFine } from './fine.ts'
+import { forget, mine, MIN_SEEN, others, saw, useSeen, type Mine } from './mine.ts'
 import { ArticleRow, Breakdown, Chips, glue, haptic, Icon, IssueRow, Marked, Pct, PUSH, Seg, SPRING, Strip, Tap, Tilt, tiltText, useTick } from './parts.tsx'
 import { back, go, replace, usePath } from './router.ts'
 
@@ -80,6 +81,7 @@ function Pushed({ v, path, wide }: { v: View; path: string; wide: boolean }) {
   if (kind === 'outlet' && v.feed.outlets[id]) return <OutletPage v={v} id={id} wide={wide} />
   if (kind === 'install') return <Install wide={wide} />
   if (kind === 'about') return <About wide={wide} v={v} />
+  if (kind === 'mine') return <MinePage wide={wide} v={v} />
   return <Gone wide={wide} />
 }
 const Gone = ({ wide }: { wide: boolean }) => <><Bar wide={wide} /><div className="empty"><b>지난 이슈예요</b><p>기사는 이틀 동안만 보여 드려요.</p><Tap className="btn" onClick={() => replace('/')}>홈으로</Tap></div></>
@@ -166,6 +168,7 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
 
       {split && <SplitHero v={v} s={split} />}
       {top && <Hero v={v} x={top} />}
+      <MineCard />
       <InstallCard />
 
       <h2>같은 사건, 다르게 쓴 제목</h2>
@@ -233,6 +236,41 @@ function Hero({ v, x }: { v: View; x: Issue }) {
       <Strip items={d} names={name} />
       <span className="meta">{x.n}곳 보도<i />{ago(x.d)}</span>
     </Tap>
+  )
+}
+
+const MINE: Record<Mine['side'], string> = { L: '왼쪽으로 읽히는 제목을 더 많이 봤어요', R: '오른쪽으로 읽히는 제목을 더 많이 봤어요', M: '좌우 제목을 고르게 봤어요' }
+const count3 = (n: Mine['n']) => `좌\u00a0${n.L} · 중간\u00a0${n.M} · 우\u00a0${n.R}`
+/** 정치 제목을 몇 개 보고 나면, 한쪽만 보고 있지 않은지 알려 준다 */
+function MineCard() {
+  const m = mine(useSeen())
+  if (m.pol.length < MIN_SEEN) return null
+  return (
+    <Tap scale={0.985} className="card heroc" onClick={() => go('/mine')}>
+      <span className="k">이번 주 내가 본 정치 제목 {m.pol.length}개</span>
+      <span className="say">{MINE[m.side]}</span>
+      <Strip items={m.pol.map((x) => ({ o: x.i, p: x.l }))} names={() => '제목'} tilt />
+      <span className="meta">{count3(m.n)}{m.side !== 'M' && <><i /><b>반대쪽 제목 보기</b></>}</span>
+    </Tap>
+  )
+}
+function MinePage({ v, wide }: { v: View; wide: boolean }) {
+  const s = useSeen(), m = useMemo(() => mine(s), [s]), [sel, setSel] = useState<string | null>(null), enough = m.pol.length >= MIN_SEEN
+  // 권한 제목을 눌러 봐도 목록이 바로 바뀌지 않게, 들어올 때 한 번만 고른다
+  const [pick] = useState(() => others(v.feed.articles, s, enough ? m.side : 'M', (i) => v.issueOf.get(i)?.id, v.feed.at))
+  const D = m.pol.map((x) => ({ o: x.i, p: x.l })), of = new Map(s.map((x) => [x.i, x.o])), past = s.map((x) => v.art.get(x.i)).filter((a): a is Article => !!a).slice(0, 20)
+  const avg = s.length ? Math.round(s.reduce((a, x) => a + x.p, 0) / s.length) : 0, all = Math.round(v.feed.articles.reduce((a, x) => a + x.p, 0) / Math.max(1, v.feed.articles.length))
+  return (
+    <><Bar wide={wide} title="내가 본 제목" />
+      <div className="page detail">
+        <h1 className="iss">{enough ? MINE[m.side] : '아직 본 정치 제목이 적어요'}</h1>
+        <p className="lead">{enough ? `최근 7일 동안 눌러 본 정치 제목 ${m.pol.length}개예요 · ${count3(m.n)}` : `정치 제목을 ${MIN_SEEN}개 넘게 눌러 보면 어느 쪽이 많았는지 알려 드려요.`}</p>
+        {enough && <div className="card pad"><Strip big tilt items={D} names={(i) => v.feed.outlets[of.get(i) ?? '']?.name ?? '제목'} sel={sel ?? D[0].o} onSel={setSel} /></div>}
+        {pick.length > 0 && <><h2>{!enough || m.side === 'M' ? '가운데에서 담백하게 쓴 제목' : `${m.side === 'L' ? '오른쪽' : '왼쪽'}으로 읽히는 제목도 있어요`}</h2><div className="list">{pick.map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div></>}
+        {past.length > 0 && <><h2>내가 본 기사</h2><p className="note">평균 프레이밍 {avg}% · 전체 기사 평균은 {all}%예요.</p><div className="list">{past.map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div></>}
+        {s.length > 0 && <Tap className="btn sub full" onClick={() => { haptic(); forget(); say('본 기록을 지웠어요') }}>본 기록 지우기</Tap>}
+        <p className="note foot">본 기록은 이 기기에만 7일 동안 남고 어디에도 보내지 않아요.</p>
+      </div></>
   )
 }
 
@@ -374,6 +412,7 @@ function IssuePage({ v, x, wide }: { v: View; x?: Issue; wide: boolean }) {
 
 function ArticleSheet({ v, a }: { v: View; a: Article }) {
   const x = v.issueOf.get(a.i), name = v.feed.outlets[a.o]?.name ?? a.o
+  useEffect(() => saw(a), [a.i])
   const alt = x ? x.a.map((i) => v.art.get(i)!).filter((b) => b && b.i !== a.i && b.o !== a.o && b.p <= a.p - 10).sort((p, q) => p.p - q.p)[0] : undefined
   return (
     <>
