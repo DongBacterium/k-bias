@@ -1,6 +1,7 @@
 package io.github.dongbacterium.kbias;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
@@ -16,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AlertsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        paint();
         // 뒤로 가기: 창을 닫거나 앞 화면으로 가고, 첫 화면에서만 앱을 나간다
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -25,6 +27,18 @@ public class MainActivity extends BridgeActivity {
             }
         });
         if (savedInstanceState == null) open(getIntent());
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        paint();
+    }
+
+    /** 글이 뜨기 전과 상태 표시줄 뒤의 바탕을 화면과 같은 색으로 둔다. 어두운 화면으로 바꾸면 함께 바뀐다 */
+    private void paint() {
+        getWindow().setBackgroundDrawableResource(R.color.page);
+        if (getBridge() != null) getBridge().getWebView().setBackgroundColor(getColor(R.color.page));
     }
 
     @Override
