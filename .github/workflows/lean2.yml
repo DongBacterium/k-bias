@@ -7,16 +7,17 @@ permissions:
 jobs:
   learn:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
-        task: [lean]
-        model: [large]
-        run: [s0, s1, s2]
         include:
-          - { task: lean, model: base, run: s0 }
+          - { task: lean, model: large, run: s0 }
+          - { task: lean, model: large, run: s1 }
+          - { task: lean, model: large, run: s2 }
+          - { task: frame, model: large, run: s0 }
+          - { task: frame, model: large, run: s1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -34,10 +34,7 @@ if pair:
             if len(S[i] & S[j]) / max(1, min(len(S[i]), len(S[j]))) > .45: g[find(i)] = find(j)
     if run[0] == 'f': idx, held = list(GroupKFold(5).split(A, y, [find(i) for i in range(len(tr))]))[int(run[1:])]
 else:
-    from train import load, PCT
-    tr = load('t/train.jsonl'); pool = [json.loads(l) for l in open('t/pool.jsonl')]; ok = [i for i, r in enumerate(pool) if r['kind'] not in ('notice', 'ad', 'photo')]
-    ps = np.mean([np.load(f)['pool'] for f in glob.glob('teacher/*-s?.npz')], 0)[ok] / 100
-    A = [r['clean'] for r in tr] + [pool[i]['clean'] for i in ok]; B = None; y = np.r_[PCT[np.array([r['level'] for r in tr])] / 100, ps]; w = np.r_[np.ones(len(tr)), np.full(len(ok), .7)]; idx = np.arange(len(A)); EP = 3 if big else 5
+    D = json.load(open('frame_data.json')); A, B = [r[0] for r in D['train']], None; y, w = (np.array([r[k] for r in D['train']], float) for k in (1, 2)); idx = np.arange(len(A)); EP = 3 if big else 5
 dec = [p for p in net.parameters() if p.ndim > 1]; nod = [p for p in net.parameters() if p.ndim <= 1]
 opt = torch.optim.AdamW([{'params': dec, 'weight_decay': .01}, {'params': nod, 'weight_decay': 0}], lr=LR); steps = EP * (len(idx) // BS + 1); sch = get_linear_schedule_with_warmup(opt, steps // 10, steps)
 Y, Wt = torch.tensor(y, dtype=torch.float32), torch.tensor(w, dtype=torch.float32)
@@ -48,8 +45,8 @@ for ep in range(EP):
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.); opt.step(); sch.step(); opt.zero_grad(); tot += loss.item() * len(j)
     print(tag, ep, round((tot / len(order)) ** .5, 4), flush=True)
 if pair:
-    P = lambda k: predict([r['a'] for r in D[k]], [r['b'] for r in D[k]]); res = dict(held=held, ph=predict([A[i] for i in held], [B[i] for i in held]) if len(held) else [], test=P('test'), test2=P('test2'), pool=[] if big else P('pool'))
-else: te = load('t/test.jsonl'); res = dict(test=predict([r['clean'] for r in te]), pool=predict([r['clean'] for r in pool]))
+    P = lambda k: predict([r['a'] for r in D[k]], [r['b'] for r in D[k]]); res = dict(held=held, ph=predict([A[i] for i in held], [B[i] for i in held]) if len(held) else [], test=P('test'), test2=P('test2'), pool=[])
+else: te = [dict(clean=r[0]) for r in D['test']]; res = dict(test=predict([r[0] for r in D['test']]))
 if run[0] == 's':
     import onnxruntime as ort; from onnxruntime.quantization import quantize_dynamic, QuantType
     net.eval(); e = enc(['가나다 라마바', '대통령 "국민"']); f = f'{out}/{tag}.fp.onnx'
