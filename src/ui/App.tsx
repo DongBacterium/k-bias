@@ -111,7 +111,7 @@ function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void
   return (
     <motion.div className="layer" initial="off" animate="on" exit="off">
       <motion.div className="dim" style={{ opacity: dim }} variants={{ off: { opacity: 0 }, on: { opacity: 1 } }} onClick={onClose} />
-      <motion.div className="sheet" role="dialog" aria-modal style={{ y }} variants={{ off: { y: '100%' }, on: { y: 0 } }} transition={PUSH} drag="y" dragControls={c} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 1 }}
+      <motion.div className="sheet" role="dialog" aria-modal aria-label="기사 제목 분석" style={{ y }} variants={{ off: { y: '100%' }, on: { y: 0 } }} transition={PUSH} drag="y" dragControls={c} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 1 }}
         onDragEnd={(_, i) => { if (i.offset.y > 120 || i.velocity.y > 600) onClose() }}>
         <div className="grab" onPointerDown={(e) => c.start(e)}><i /></div>
         <div className="inner" ref={body} onPointerDown={(e) => { if (body.current && body.current.scrollTop <= 0 && e.pointerType !== 'mouse' && (e.target as HTMLElement).closest('.hero-pct,.quoted')) c.start(e) }}>{children}</div>
@@ -160,7 +160,7 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       <h2>방금 들어온 {brk.only ? '속보' : '소식'}</h2>
       <div className="snap">{brk.list.map((a) => (
         <Tap key={a.i} className="card brkc" onClick={() => go(`/a/${a.i}`)}>
-          <span className="both"><Pct p={a.p} />{a.l !== undefined && <Tilt l={a.l} />}</span><span className="ttl"><Marked title={a.t} /></span><span className="meta">{v.feed.outlets[a.o]?.name}{(v.issueOf.get(a.i)?.n ?? 1) > 1 && ` 외 ${v.issueOf.get(a.i)!.n - 1}곳`}<i />{ago(a.d)}</span>
+          <span className="both"><Pct p={a.p} />{a.l !== undefined && <Tilt l={a.l} />}</span><span className="ttl"><Marked title={a.t} a={a} /></span><span className="meta">{v.feed.outlets[a.o]?.name}{(v.issueOf.get(a.i)?.n ?? 1) > 1 && ` 외 ${v.issueOf.get(a.i)!.n - 1}곳`}<i />{ago(a.d)}</span>
         </Tap>))}
       </div>
 
@@ -229,7 +229,7 @@ function Hero({ v, x }: { v: View; x: Issue }) {
   return (
     <Tap scale={0.985} className="card heroc" onClick={() => go(`/issue/${x.id}`)}>
       <span className="k">많이 보도되고 표현이 갈린 이슈</span>
-      <span className="vs"><span><Pct p={lo.p} size="s" /><em>{name(lo.o)}</em><span className="ttl"><Marked title={lo.t} /></span></span><span><Pct p={hi.p} size="s" /><em>{name(hi.o)}</em><span className="ttl"><Marked title={hi.t} /></span></span></span>
+      <span className="vs"><span><Pct p={lo.p} size="s" /><em>{name(lo.o)}</em><span className="ttl"><Marked title={lo.t} a={lo} /></span></span><span><Pct p={hi.p} size="s" /><em>{name(hi.o)}</em><span className="ttl"><Marked title={hi.t} a={hi} /></span></span></span>
       <Strip items={d} names={name} />
       <span className="meta">{x.n}곳 보도<i />{ago(x.d)}</span>
     </Tap>
@@ -364,7 +364,7 @@ function IssuePage({ v, x, wide }: { v: View; x?: Issue; wide: boolean }) {
         <h1 className="iss">{glue(x.h)}</h1>
         <p className="lead">{x.n}곳이 보도했어요 · {ago(x.d)} · 가장 담백한 편인 {name(x.ho)} 제목이에요</p>
         <div className="card pad">{hasT && <Seg id={`is-${wide}`} value={m} onChange={setPick} items={[['t', '좌우 기울기'], ['p', '프레이밍']]} />}<Strip key={m} big tilt={m === 't'} items={d} names={name} sel={sel ?? d[d.length - 1]?.o} onSel={setSel} /></div>
-        {three.length >= 2 && <><h2>좌·중·우 제목 비교</h2><div className="three">{three.map(([k, a]) => <Tap key={k} scale={0.98} className="card" onClick={() => go(`/a/${a.i}`)}><b className="sidet">{tiltText(a.l!)}</b><span className="ttl"><Marked title={a.t} /></span><span className="meta">{name(a.o)}<i />프레이밍 {a.p}%</span></Tap>)}</div></>}
+        {three.length >= 2 && <><h2>좌·중·우 제목 비교</h2><div className="three">{three.map(([k, a]) => <Tap key={k} scale={0.98} className="card" onClick={() => go(`/a/${a.i}`)}><b className="sidet">{tiltText(a.l!)}</b><span className="ttl"><Marked title={a.t} a={a} /></span><span className="meta">{name(a.o)}<i />프레이밍 {a.p}%</span></Tap>)}</div></>}
         {x.w.length > 1 && <><h2>여러 곳이 함께 쓴 말</h2><div className="words">{x.w.map((w) => <span key={w}>{w}</span>)}</div></>}
         <h2>제목 {A.length}개 나란히 보기</h2>
         <div className="list">{A.map((a) => <ArticleRow key={a.i} v={v} a={a} />)}</div>

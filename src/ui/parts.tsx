@@ -2,7 +2,10 @@ import { animate, motion, useReducedMotion, type HTMLMotionProps } from 'motion/
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { levelOf, LEVELS, score } from '../engine/score.ts'
 import { EVEN, lean, leanWhy, SIDE, sideOf } from '../engine/lean.ts'
+import { CAT_LABEL, type Cat } from '../engine/lexicon.ts'
 import { extract } from '../engine/features.ts'
+import type { Span } from '../engine/explain.ts'
+import { parseTitle } from '../engine/normalize.ts'
 import { ago, isNative, type View } from './data.ts'
 import type { Article, Issue } from '../engine/types.ts'
 import { dots, tilts } from './data.ts'
@@ -41,20 +44,16 @@ export function Count({ to, className }: { to: number; className?: string }) {
 /** '35%로'가 %와 조사 사이에서 줄이 나뉘지 않게 한다 */
 export const glue = (s: string) => s.replace(/([%)\]'"’”])(?=[가-힣])/g, '$1\u2060')
 
-/** 점수에 영향을 준 표현에 형광펜을 긋는다 */
-export function Marked({ title, strong = true }: { title: string; strong?: boolean }) {
-  const seg = useMemo(() => {
-    const { parsed, hits } = extract(title)
-    const t = parsed.clean, out: { s: string; k: 0 | 1 | 2 }[] = []
-    const lv = new Uint8Array(t.length)
-    for (const h of hits) {
-      if (h.cat === 'quote' || h.cat === 'punct') continue
-      for (let i = h.start; i < h.end; i++) lv[i] = Math.max(lv[i], h.level === 'strong' ? 2 : 1)
-    }
+/** 점수를 만든 표현에 형광펜을 긋는다. 수집기가 찾아 둔 말(a.w)이 있으면 그것을, 없으면 낱말 사전으로 찾은 것을 쓴다 */
+export function Marked({ title, a }: { title: string; a?: { p: number; w?: Span[] } }) {
+  const w = a?.w, low = a !== undefined && a.p < 25, seg = useMemo(() => {
+    const t = parseTitle(title).clean, out: { s: string; k: 0 | 1 | 2 }[] = [], lv = new Uint8Array(t.length)
+    if (w) for (const [s, e, n] of w) lv.fill(n >= 12 ? 2 : 1, s, e)
+    else if (!low) for (const h of extract(title).hits) if (h.cat !== 'quote' && h.cat !== 'punct') for (let i = h.start; i < h.end; i++) lv[i] = Math.max(lv[i], h.level === 'strong' ? 2 : 1)
     for (let i = 0; i < t.length;) { let j = i; while (j < t.length && lv[j] === lv[i]) j++; out.push({ s: t.slice(i, j), k: lv[i] as 0 | 1 | 2 }); i = j }
     return out
-  }, [title])
-  return <>{seg.map((x, i) => (x.k && strong ? <mark key={i} className={`m${x.k}`}>{glue(x.s)}</mark> : <span key={i}>{glue(x.s)}</span>))}</>
+  }, [title, w, low])
+  return <>{seg.map((x, i) => (x.k ? <mark key={i} className={`m${x.k}`}>{glue(x.s)}</mark> : <span key={i}>{glue(x.s)}</span>))}</>
 }
 
 export function Pct({ p, size = 'm' }: { p: number; size?: 's' | 'm' }) {
@@ -114,7 +113,7 @@ export function ArticleRow({ v, a, showOutlet = true }: { v: View; a: Article; s
   return (
     <Tap scale={0.98} className="row art" onClick={() => go(`/a/${a.i}`, true)}>
       <span className="body">
-        <span className="ttl"><Marked title={a.t} /></span>
+        <span className="ttl"><Marked title={a.t} a={a} /></span>
         <span className="meta">{a.b && <b className="brk">속보</b>}{a.k && <b>의견 글</b>}{showOutlet && <>{v.feed.outlets[a.o]?.name}<i /></>}{ago(a.d)}</span>
       </span>
       <span className="nums"><Pct p={a.p} />{a.l !== undefined && <Tilt l={a.l} />}</span>
@@ -147,31 +146,42 @@ export function Chips<T extends string>({ id, value, onChange, items }: { id: st
   )
 }
 
+/** 점수를 이미 잰 결과. w와 y는 그 말을 빼고 다시 쟀을 때 점수가 얼마나 내려가는지 */
+export interface Scored { p: number; l?: number; w?: Span[]; y?: Span[] }
 /** 점수와 이유. 기사 창과 재보기 화면이 함께 쓴다 */
-export function Breakdown({ title, a, children }: { title: string; /** 언어 모델이 이미 낸 값. 없으면 낱말 엔진으로 잰다 */ a?: { p: number; l?: number }; children?: ReactNode }) {
+export function Breakdown({ title, a, children }: { title: string; /** 언어 모델이 이미 낸 값. 없으면 낱말 엔진으로 잰다 */ a?: Scored; children?: ReactNode }) {
   const r = useMemo(() => {
-    const q = score(title); if (!a) return q
-    // 낱말로 설명되는 만큼과 언어 모델이 낸 값의 차이는 '문맥'으로 따로 밝힌다
-    const d = a.p - q.pct, reasons = Math.abs(d) < 3 ? q.reasons : [...q.reasons, { key: 'context' as const, points: d, name: '문맥', desc: d > 0 ? '낱말만으로는 드러나지 않지만, 제목 전체의 뜻에서 해석이 더 느껴져요.' : '눈에 띄는 낱말이 있어도, 제목 전체로 보면 사실 전달에 가까워요.', words: [] as string[] }].sort((x, y) => y.points - x.points)
-    return { ...q, pct: a.p, level: levelOf(a.p), reasons }
-  }, [title, a]), l = useMemo(() => (a ? a.l ?? null : lean(title)), [a, title]), why = useMemo(() => (l === null ? [] : leanWhy(title, l)), [title, l])
-  const L = LEVELS[r.level], max = Math.max(12, ...r.reasons.map((x) => Math.abs(x.points)))
+    const q = score(title), t = q.clean, pct = a?.p ?? q.pct
+    // 모델이 짚은 말이 사전에도 있으면 어떤 종류의 표현인지 함께 알린다
+    const kind = (s: number, e: number) => { const h = q.hits.find((x) => x.cat !== 'quote' && x.cat !== 'punct' && x.start < e && x.end > s); return h && CAT_LABEL[h.cat as Cat]?.name }
+    const why = a?.w ? a.w.map(([s, e, n]) => ({ key: `${s}`, name: t.slice(s, e), points: n, desc: kind(s, e) ?? '', words: [] as string[], own: true }))
+      : a && a.p < 25 ? [] : q.reasons.filter((x) => x.points > 0).map((x) => ({ ...x, own: false }))
+    return { pct, level: levelOf(pct), why: why.sort((x, y) => y.points - x.points), clean: t }
+  }, [title, a]), l = useMemo(() => (a ? a.l ?? null : lean(title)), [a, title])
+  const side = useMemo(() => {
+    if (l === null) return []
+    const w = leanWhy(title, l), y = (a?.y ?? []).map(([s, e]) => r.clean.slice(s, e)).filter((x) => !w.some((z) => z.words.some((k) => x.includes(k) || k.includes(x))))
+    return [...w.filter((x) => x.words.length || !y.length), ...(y.length ? [{ text: w.some((x) => x.words.length) ? '이 말에서도 방향이 느껴져요' : '이 말에서 방향이 느껴져요', words: y }] : [])]
+  }, [title, l, a, r])
+  const L = LEVELS[r.level], max = Math.max(12, ...r.why.map((x) => x.points))
   return (
     <>
       <div className="hero-pct"><div className="n"><Count to={r.pct} /><small>%</small></div><div><b>{L.name}</b><p>{L.desc}</p></div></div>
       <div className="gauge" aria-hidden><motion.i className={`l${r.level}`} initial={false} animate={{ width: `${r.pct}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />{[25, 45, 65].map((x) => <em key={x} style={{ left: `${x}%` }} />)}</div>
       {l !== null ? <div className="side"><div><b>{SIDE[sideOf(l)]}{Math.abs(l) >= EVEN && <> <Count to={Math.abs(l)} />%</>}</b><p>{l <= -EVEN ? '진보 진영에 유리하게 읽혀요' : l >= EVEN ? '보수 진영에 유리하게 읽혀요' : '어느 진영 편으로도 읽히지 않아요'}</p></div><Tilt l={l} big /></div>
         : <p className="side none">국내 정치 제목이 아니라서 좌우는 재지 않았어요.</p>}
-      <p className="quoted"><Marked title={title} /></p>
+      <p className="quoted"><Marked title={title} a={a} /></p>
       {children}
-      {why.length > 0 && <><h3>왜 {SIDE[sideOf(l!)]}인가요?</h3><ul className="why side-why">{why.map((x) => <li key={x.text + x.words[0]}><b>{x.text}</b>{x.words.length > 0 && <p>{x.words.map((w) => <mark key={w} className="m1">{w}</mark>)}</p>}</li>)}</ul></>}
+      {side.length > 0 && <><h3>왜 {SIDE[sideOf(l!)]}인가요?</h3><ul className="why side-why">{side.map((x) => <li key={x.text + x.words[0]}><b>{x.text}</b>{x.words.length > 0 && <p>{x.words.map((w) => <mark key={w} className="m1">{w}</mark>)}</p>}</li>)}</ul></>}
       <h3>왜 프레이밍이 {r.pct}%인가요?</h3>
-      {r.reasons.length ? <ul className="why">{r.reasons.map((x) => (
-        <li key={x.key}>
-          <div><b>{x.name}</b><span>{x.points > 0 ? '+' : '−'}{Math.abs(x.points)}</span></div>
-          <div className="bar"><motion.i className={x.points > 0 ? 'up' : 'dn'} initial={{ width: 0 }} animate={{ width: `${(Math.abs(x.points) / max) * 100}%` }} transition={{ type: 'spring', stiffness: 140, damping: 22 }} /></div>
-          <p>{x.words.length > 0 && x.key !== 'quote' && <>{x.words.slice(0, 4).map((w) => <mark key={w} className="m1">{w}</mark>)} </>}{x.desc}</p>
-        </li>))}</ul> : <p className="dim">점수를 크게 움직인 표현이 없어요.</p>}
+      {r.why.length ? <>
+        {r.why[0].own && <p className="lead">이 말을 빼고 다시 재면 점수가 이만큼 내려가요.</p>}
+        <ul className="why">{r.why.map((x) => (
+          <li key={x.key}>
+            <div><b>{x.name}</b><span>{x.own ? '−' : '+'}{x.points}{x.own && '%p'}</span></div>
+            <div className="bar"><motion.i className="up" initial={{ width: 0 }} animate={{ width: `${(x.points / max) * 100}%` }} transition={{ type: 'spring', stiffness: 140, damping: 22 }} /></div>
+            {(x.desc || x.words.length > 0) && <p>{x.words.length > 0 && x.key !== 'quote' && <>{x.words.slice(0, 4).map((w) => <mark key={w} className="m1">{w}</mark>)} </>}{x.desc}</p>}
+          </li>))}</ul></> : <p className="lead">{r.pct < 25 ? '사실 위에 얹은 표현이 거의 없어요.' : '한두 낱말이 아니라 제목 전체의 흐름에서 해석이 느껴져요.'}</p>}
     </>
   )
 }

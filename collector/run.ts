@@ -9,7 +9,7 @@ import { loadBig } from './big.ts'
 import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
 import { hint, learn, leisure } from './section.ts'
 import { levelOf, MODEL_EVAL, MODEL_ID, score } from '../src/engine/score.ts'
-import { lean, LEAN_EVAL, LEAN_ID, sideOf } from '../src/engine/lean.ts'
+import { EVEN, lean, LEAN_EVAL, LEAN_ID, sideOf } from '../src/engine/lean.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
@@ -105,11 +105,14 @@ for (const it of items) {
 }
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
 const big = await loadBig(process.env.BIG_DIR), engine = big ? `big/${big.id}` : `${MODEL_ID}/${LEAN_ID}`
-const set = (a: Article, p: number, l: number | null) => { a.p = p; if (l === null) delete a.l; else a.l = l }
+const set = (a: Article, p: number, l: number | null) => { a.p = p; delete a.w; delete a.y; if (l === null) delete a.l; else a.l = l }
 if (big) {
   // 이미 잰 제목은 다시 재지 않는다
   const todo = [...byId.values()].filter((a) => prev?.m !== engine || was.get(a.i) !== a.t), t0 = Date.now()
   const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => set(a, r[k].p, r[k].l)); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
+  // 점수를 만든 말 찾기는 오래 걸리므로 새 기사부터 나눠서 한다
+  const ask = [...byId.values()].filter((a) => !a.w && (a.p >= 25 || Math.abs(a.l ?? 0) >= EVEN)).sort((a, b) => b.d - a.d).slice(0, 400), t1 = Date.now()
+  const e = await big.explain(ask.map((a) => a.t), ask.map((a) => ({ p: a.p, l: a.l ?? null }))); ask.forEach((a, k) => { a.w = e[k].w; if (e[k].v.length) a.y = e[k].v }); console.log(`이유 찾기 ${ask.length}개, ${Date.now() - t1}ms`)
 } else for (const a of byId.values()) set(a, score(a.t).pct, lean(a.t))
 const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h === 'etc' ? h : a.s !== 'all' ? a.s : h ?? (leisure(a.t) ? 'etc' as const : null); return c ? [{ t: a.t, c }] : [] })
 const guess = learn(known)

@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f3f4f6, #111214); --card: light-dark(#fff, #1c1d20); --raise: light-dark(#fff, #3d3f45);
-  --ink: light-dark(#17181b, #f4f5f7); --sub: light-dark(#565c64, #b0b5bd); --weak: light-dark(#626872, #8b919a);
+  --ink: light-dark(#17181b, #f4f5f7); --sub: light-dark(#565c64, #b0b5bd); --weak: light-dark(#626872, #969ca5);
   --line: light-dark(#e6e8eb, #2c2e32); --fill: light-dark(#eceef1, #2a2b2f); --press: light-dark(rgb(20 22 28 / .05), rgb(255 255 255 / .06));
   --l0: light-dark(#cfc8ee, #4b4274); --l1: light-dark(#a796ea, #6a58b4); --l2: light-dark(#7558dc, #917ae6); --l3: light-dark(#4522b4, #c3b3ff);
   --v2: #8f79f2; --m1: light-dark(#e9e3ff, #3a3164); --m2: light-dark(#cdbfff, #5a48a6);
@@ -24,7 +24,7 @@ small { font-size: .62em; font-weight: 600; margin-inline-start: 1px }
 .ib { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--sub) } .ib:first-child { margin-inline-start: -10px } .ib:last-child { margin-inline-end: -10px }
 h1 { font-size: clamp(27px, 7.6vw, 34px); line-height: 1.28; font-weight: 750; letter-spacing: -.032em; margin-top: 10px } h1.solo { padding-top: calc(env(safe-area-inset-top) + 34px); margin: 0 0 16px } h1.iss { font-size: 25px; line-height: 1.38; margin-top: 4px }
 h2 { font-size: 20px; line-height: 1.35; font-weight: 720; letter-spacing: -.026em; margin: 40px 0 12px } h3 { font-size: 17px; font-weight: 700; margin: 28px 0 10px }
-.lead { color: var(--sub); font-size: 15px; margin-top: 10px } .note { color: var(--weak); font-size: 14px; margin: 2px 0 10px } .note.foot { margin-top: 24px; text-align: center } .dim { color: var(--weak) }
+.lead { color: var(--sub); font-size: 15px; margin-top: 10px } h3 + .lead { margin: -4px 0 14px } h3 + .lead:last-child { margin-bottom: 0 } .note { color: var(--weak); font-size: 14px; margin: 2px 0 10px } .note.foot { margin-top: 24px; text-align: center } .dim { color: var(--weak) }
 
 .tap { position: relative; display: block; will-change: transform }
 .tap::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--press); opacity: 0; transition: opacity .28s; pointer-events: none }

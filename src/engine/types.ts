@@ -1,6 +1,7 @@
 import type { Section } from '../../collector/feeds.ts'
+import type { Span } from './explain.ts'
 /** 사이트가 내려받는 데이터 모양. 이름을 짧게 해서 용량을 줄인다. */
-export interface Article { i: string; o: string; t: string; u: string; d: number; p: number; s: Section; b?: 1; x?: 1; k?: 'opinion'; f?: number; /** 분야를 짐작으로 붙였다 */ g?: 1; /** 좌우 기울기 −97(좌)~97(우). 국내 정치 제목에만 있다 */ l?: number }
+export interface Article { i: string; o: string; t: string; u: string; d: number; p: number; s: Section; b?: 1; x?: 1; k?: 'opinion'; f?: number; /** 분야를 짐작으로 붙였다 */ g?: 1; /** 좌우 기울기 −97(좌)~97(우). 국내 정치 제목에만 있다 */ l?: number; /** 프레이밍 점수를 만든 말 */ w?: Span[]; /** 좌우 방향을 만든 말 */ y?: Span[] }
 export interface Issue { id: string; h: string; ho: string; s: Section; a: string[]; n: number; lo: number; md: number; hi: number; d: number; w: string[] }
 /** 시험지로 잰 정확도 */
 export interface Evals { frame: Record<string, number>; lean: Record<string, number> }
