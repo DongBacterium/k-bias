@@ -3,5 +3,5 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: './',
   plugins: [react()],
-  build: { target: 'es2022', assetsInlineLimit: 2048 },
+  build: { target: ['chrome80', 'safari14'], assetsInlineLimit: 2048 },
 })

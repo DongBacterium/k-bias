@@ -1,17 +1,18 @@
 import { ACCIDENT, ACCIDENT_WORD, LEX, LITERAL, PLAIN, type Cat } from './lexicon.ts'
 import { parseTitle, type Parsed } from './normalize.ts'
+import { rx } from './rx.ts'
 
 export interface Hit { cat: Cat | 'quote' | 'punct'; level: 'strong' | 'weak'; start: number; end: number; text: string }
 export interface Extracted { parsed: Parsed; hits: Hit[]; f: Record<string, number> }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const B = `(?<![가-힣A-Za-z0-9一-龥])`
+const B = `(?<![가-힣A-Za-z0-9一-龥])`, RQ = rx(String.raw`(?<!그러)(?<!하)(나|까|냐)(…|\s*$| vs)`)
 type Rule = { re: RegExp; cat: Cat; level: 'strong' | 'weak' }
 const RULES: Rule[] = []
 for (const cat of Object.keys(LEX) as Cat[]) for (const level of ['strong', 'weak'] as const) {
   const inner = LEX[cat][level].filter((w) => w.startsWith('~')).map((w) => esc(w.slice(1)))
   const head = LEX[cat][level].filter((w) => !w.startsWith('~')).map(esc).sort((a, b) => b.length - a.length)
-  if (head.length) RULES.push({ re: new RegExp(`${B}(?:${head.join('|')})[가-힣]*`, 'g'), cat, level })
+  if (head.length) RULES.push({ re: rx(`${B}(?:${head.join('|')})[가-힣]*`, 'g'), cat, level })
   if (inner.length) RULES.push({ re: new RegExp(`(?:${inner.join('|')})[가-힣]*`, 'g'), cat, level })
 }
 const PLAIN_RE = new RegExp(`(?:${PLAIN.map(esc).join('|')})`, 'g')
@@ -65,7 +66,7 @@ export function extract(raw: string): Extracted {
   f.qShare = t.length ? qChars / t.length : 0
   f.ask = /\?/.test(outside) ? 1 : 0
   f.askEnd = /(까|나|냐|까요|을까|는가|는지)\??$/.test(outside.trim()) ? 1 : 0
-  f.rq = /(?<!그러)(?<!하)(나|까|냐)(…|\s*$| vs)/.test(outside) || /(했|됐|되|하)나(…|\s*$)/.test(outside) ? 1 : 0
+  f.rq = RQ.test(outside) || /(했|됐|되|하)나(…|\s*$)/.test(outside) ? 1 : 0
   f.irony = /(더니|다던|라던|다면서|라면서|놓고|주제에|건만)(?![가-힣])/.test(outside) ? 1 : 0
   f.bang = /!/.test(outside) ? 1 : 0
   f.ellipsis = Math.min(2, (t.match(/…/g) ?? []).length)

@@ -19,6 +19,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icon-180.png">
+<script>addEventListener('error', function (e) { var r = document.getElementById('root'); if (e.message && r && !r.firstChild) r.innerHTML = '<p style="padding:96px 24px;font:17px/1.6 sans-serif;text-align:center">이 브라우저가 오래돼서 화면을 열지 못했어요.<br>크롬이나 사파리를 최신으로 바꾼 뒤 다시 열어 주세요.</p>' })</script>
 <script>window.__first = fetch('./data/first.json?t=' + Math.floor(Date.now() / 30e3), { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null }).catch(function () { return null })</script>
 </head>
 <body>

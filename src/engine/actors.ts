@@ -3,10 +3,12 @@
  * L = 진보 진영(민주당·조국혁신당·진보당과 그 정부), R = 보수 진영(국민의힘·개혁신당).
  * 정당 소속과 공개된 입장만 따르고, 언론사는 넣지 않는다. 쟁점은 시간이 지나면 바뀌므로 날짜를 적어 둔다.
  */
+import { last } from './rx.ts'
+
 export type Camp = 'L' | 'R'
 /** 집권 진영이 바뀐 날. '대통령', '여당', '야당' 같은 말은 기사 날짜에 따라 가리키는 진영이 달라진다 */
 export const RULING: [string, Camp][] = [['2017-05-10', 'L'], ['2022-05-10', 'R'], ['2025-06-04', 'L']]
-export const rulingOn = (day?: string): Camp => (day ? RULING.filter(([d]) => d <= day).at(-1)?.[1] ?? 'R' : RULING.at(-1)![1])
+export const rulingOn = (day?: string): Camp => (day ? last(RULING.filter(([d]) => d <= day))?.[1] ?? 'R' : last(RULING)![1])
 export type Role = 'party' | 'person' | 'president' | 'group' | 'issue'
 const W = (s: string) => s.trim().split(/\s*,\s*/).join('|')
 const B = '(?<![가-힣A-Za-z一-龥])'

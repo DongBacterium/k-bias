@@ -7,9 +7,10 @@ import model from './lean_model.json' with { type: 'json' }
 import { ACTORS, ISSUES, rulingOn, type Camp, type Role } from './actors.ts'
 import { extract } from './features.ts'
 import { parseTitle } from './normalize.ts'
+import { last, rx } from './rx.ts'
 import { leanPct, sideOf } from './scale.ts'
 export interface Mention { camp: Camp; role: Role; start: number; end: number; text: string }
-const RULES = [...ACTORS, ...ISSUES].map(([camp, role, re]) => ({ camp, role, re: new RegExp(re, 'g') }))
+const RULES = [...ACTORS, ...ISSUES].map(([camp, role, re]) => ({ camp, role, re: rx(re, 'g') }))
 /** day는 기사 날짜(YYYY-MM-DD). 없으면 지금 */
 export function mentions(t: string, day?: string): Mention[] {
   const out: Mention[] = [], G = rulingOn(day)
@@ -22,7 +23,7 @@ export function mentions(t: string, day?: string): Mention[] {
   return out.sort((a, b) => a.start - b.start)
 }
 /** 해외 정치 제목의 '민주당', '대통령' 같은 말을 국내 진영으로 읽지 않는다 */
-const ABROAD = /美|日|中|英|北|ICBM|(?<![가-힣])(?:친|반|대|한|북)?(?:미국|일본|중국|이란|대만)|(?<![가-힣])인도(?!적|주의|[를에]|받)|트럼프|공화당|바이든|백악관|러시아|푸틴|시진핑|쿠바|이스라엘|우크라|유럽|프랑스|독일|영국|(?<![가-힣])[상하]원|제주대|멕시코|브라질|김정은|북한|스위스|이탈리아|스페인|튀르키예|이집트|필리핀|베트남|아르헨|칠레|콜롬비아|베네수엘라|남아공|폴란드|헝가리|벨라루스|마크롱|마두로|젤렌스키|네타냐후|다카이치|핵실험|미사일|IOC|FIFA|세르비아|크로아티아|루마니아|불가리아|체코|오스트리아|벨기에|네덜란드|덴마크|노르웨이|스웨덴|핀란드|포르투갈|그리스|에콰도르|페루|볼리비아|온두라스|과테말라|니카라과|파나마|엘살바도르|케냐|나이지리아|에티오피아|콩고|리비아|시리아|레바논|이라크|사우디|카타르|UAE|파키스탄|네팔|방글라데시|스리랑카|미얀마|태국|캄보디아|말레이시아|싱가포르|카자흐|아제르바이잔|아르메니아|호주|뉴질랜드|캐나다|아이티|공습|침공|테헤란|하메네이|상원|하원의장/
+const ABROAD = rx(String.raw`美|日|中|英|北|ICBM|(?<![가-힣])(?:친|반|대|한|북)?(?:미국|일본|중국|이란|대만)|(?<![가-힣])인도(?!적|주의|[를에]|받)|트럼프|공화당|바이든|백악관|러시아|푸틴|시진핑|쿠바|이스라엘|우크라|유럽|프랑스|독일|영국|(?<![가-힣])[상하]원|제주대|멕시코|브라질|김정은|북한|스위스|이탈리아|스페인|튀르키예|이집트|필리핀|베트남|아르헨|칠레|콜롬비아|베네수엘라|남아공|폴란드|헝가리|벨라루스|마크롱|마두로|젤렌스키|네타냐후|다카이치|핵실험|미사일|IOC|FIFA|세르비아|크로아티아|루마니아|불가리아|체코|오스트리아|벨기에|네덜란드|덴마크|노르웨이|스웨덴|핀란드|포르투갈|그리스|에콰도르|페루|볼리비아|온두라스|과테말라|니카라과|파나마|엘살바도르|케냐|나이지리아|에티오피아|콩고|리비아|시리아|레바논|이라크|사우디|카타르|UAE|파키스탄|네팔|방글라데시|스리랑카|미얀마|태국|캄보디아|말레이시아|싱가포르|카자흐|아제르바이잔|아르메니아|호주|뉴질랜드|캐나다|아이티|공습|침공|테헤란|하메네이|상원|하원의장`)
 /** 동명이인이 많은 이름은 정치 낱말이 함께 있을 때만 정치인으로 읽는다 */
 const COMMON = /^(이수정|김재원|김용태|박정훈|이성윤|김영진|한민수|신동욱|김은혜|김병기|박지원|김기현|조정훈|김영훈|김종훈|이기인|송언석|박용진|이상민|이소영)$/
 const POLITICS = /의원|대표|장관|총리|탄핵|대통령|국회|총선|대선|보선|지지율|정치|정권|출마|공천|최고위|시장|지사|윤리위|검찰|특검|여야|[민주혁신진보의]당|국힘|국민의힘|당내|당권|民|與|野|李|曺|헌재|필리버스터|필버|총학|학생회/
@@ -33,7 +34,7 @@ export function political(t: string, day?: string): Mention[] {
   return m.some((x) => x.role !== 'issue') || m.length > 1 || /탄핵|공소 ?취소|필리버스터|국민배당|조작 ?기소/.test(t) ? m : []
 }
 
-const BAD = /(최저|추락|하락|위기|먹구름|불참|사과|논란|의혹|반대|징계|갈등|내홍|내분|반성|사퇴|사임|실패|궤변|빈손|역풍|(?<!탄핵|재판)심판|견제론|불법|사찰|패싱|오기|실수|해명|유죄|비판|책임|폭주|독주|강행|침묵|외면|거짓|가짜뉴스|조작|우려|경고|자신 ?없|거덜|무너|흔들|뇌관|당혹|갸우뚱|회의적|이견|이탈|탈출|허위|부인|번복|철회|괴리|멈추|중단|못 ?받|감옥|부끄|쓴소리|일침|직격|꼴통|극우|극좌|황당|무능|오만|독재|공포|눈치|셈법|면피|모면|화풀이|반발|급락|부정|뒤집|악순환|뇌관|잡음|파문|무산|빗장|물갈이|심판론|무책임|실종|실정|망치|망친|못하|없어|없이|없는|안 된|안돼|않)/g
+const BAD = rx(String.raw`(최저|추락|하락|위기|먹구름|불참|사과|논란|의혹|반대|징계|갈등|내홍|내분|반성|사퇴|사임|실패|궤변|빈손|역풍|(?<!탄핵|재판)심판|견제론|불법|사찰|패싱|오기|실수|해명|유죄|비판|책임|폭주|독주|강행|침묵|외면|거짓|가짜뉴스|조작|우려|경고|자신 ?없|거덜|무너|흔들|뇌관|당혹|갸우뚱|회의적|이견|이탈|탈출|허위|부인|번복|철회|괴리|멈추|중단|못 ?받|감옥|부끄|쓴소리|일침|직격|꼴통|극우|극좌|황당|무능|오만|독재|공포|눈치|셈법|면피|모면|화풀이|반발|급락|부정|뒤집|악순환|뇌관|잡음|파문|무산|빗장|물갈이|심판론|무책임|실종|실정|망치|망친|못하|없어|없이|없는|안 된|안돼|않)`, 'g')
 const GOOD = /(선두|1위|껑충|상승|최고|반등|성과|공감|호평|환영|돌파|선방|진격|희망|새 바람|약진|기대|회복|증명|감동|눈물|인간|무혐의|무죄|통합|소신|호소|훈훈|참배|독보적|압도|앞서|우세|일관)/g
 const GOOD_ONE = new RegExp(GOOD.source)
 const QUOTE = /"([^"]{2,90})"?|'([^']{2,70})'?/g
@@ -75,7 +76,7 @@ export function leanFeatures(title: string, flip = false, day?: string): LeanX {
 
   for (const q of qs) if (q.big) {
     const near = out.filter((x) => x.end <= q.s && !qs.some((p) => p.big && p.s >= x.end && p.e <= q.s))
-    const sp = near.filter((x) => x.role !== 'issue' && !isTarget(x)).at(-1)
+    const sp = last(near.filter((x) => x.role !== 'issue' && !isTarget(x)))
       ?? (near.length ? undefined : out.find((x) => x.role !== 'issue' && x.start >= q.e && x.start - q.e < 14 && !isTarget(x)))
     const inside = m.filter((x) => x.start >= q.s && x.end <= q.e)
     const bad = marks.filter((x) => x.k === 'x' && x.at >= q.s && x.at < q.e).length
@@ -143,7 +144,7 @@ export function leanWhy(title: string, p: number): LeanWhy[] {
   const who = m.filter((x) => x.role !== 'issue' && !inQ(x.start)), foes = m.filter((x) => x.camp === lose), pals = m.filter((x) => x.camp === win)
   const name = (x: Mention) => x.text
   for (const q of qs) {
-    const sp = who.filter((x) => x.end <= q.s && !TARGET.test(t.slice(x.end, x.end + 24))).at(-1) ?? who.find((x) => x.start >= q.e && x.start - q.e < 14)
+    const sp = last(who.filter((x) => x.end <= q.s && !TARGET.test(t.slice(x.end, x.end + 24)))) ?? who.find((x) => x.start >= q.e && x.start - q.e < 14)
     if (sp && sp.camp === win && !out.some((x) => x.words[0] === name(sp))) out.push({ kind: 'who', camp: win, text: `${CAMP[win]}의 주장을 제목에 그대로 실었어요`, words: [name(sp)] })
     else if (sp && sp.camp === lose && m.some((x) => x.camp === lose && x !== sp && x.role !== 'issue') && !out.some((x) => x.kind === 'who' && x.camp === lose && x.words[0] === name(sp))) out.push({ kind: 'who', camp: lose, text: `${CAMP[lose]} 안에서 나온 비판을 실었어요`, words: [name(sp)] })
   }

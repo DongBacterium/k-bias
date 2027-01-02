@@ -4,23 +4,40 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
-    private static final String SITE = "https://dongbacterium.github.io/k-bias/";
+    static final String SITE = "https://dongbacterium.github.io/k-bias/";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AlertsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-        if (savedInstanceState == null) openShared(getIntent());
+        // 뒤로 가기: 창을 닫거나 앞 화면으로 가고, 첫 화면에서만 앱을 나간다
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null) moveTaskToBack(true);
+                else getBridge().getWebView().evaluateJavascript("!!(window.__back && window.__back())", (done) -> { if (!"true".equals(done)) moveTaskToBack(true); });
+            }
+        });
+        if (savedInstanceState == null) open(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        openShared(intent);
+        open(intent);
+    }
+
+    private void open(Intent intent) {
+        String path = intent == null ? null : intent.getStringExtra(Alerts.PATH);
+        // 알림을 누르면 그 이슈로 간다. 다른 앱이 아무 주소나 넣지 못하게 모양을 확인한다
+        if (path != null && path.matches("/issue/[0-9a-f]{6,16}") && getBridge() != null) getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(SITE + "#" + path));
+        else openShared(intent);
     }
 
     /** 공유로 받은 글을 재보기 화면으로 넘긴다 */
