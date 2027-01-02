@@ -1,0 +1,11 @@
+Performing Streamed Install
+Success
+    versionName=101.0.4951.61
+Starting: Intent { act=android.intent.action.SEND typ=text/plain cmp=io.github.dongbacterium.kbias/.MainActivity (has extras) }
+s1: 
+s2: 
+s3: 
+s4: 
+s5: 
+s6: 
+s7: 
