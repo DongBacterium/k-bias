@@ -5,7 +5,11 @@ const ABBR: [RegExp, string][] = [
   [/국힘/g, '국민의힘'], [/필버/g, '필리버스터'], [/민주(?=[\s,·…]|$)/g, '민주당'], [/이대통령|李대통령|李 대통령|이 대통령/g, '이재명 대통령'], [/\b李\b|李(?=[\s,·…])/g, '이재명'], [/曺/g, '조희대'], [/崔/g, '최 '],
 ]
 const JOSA = /(으로부터|에서부터|이라고|이라며|이라는|에게서|으로는|으로도|에서는|에서도|까지도|이지만|라고|라며|라는|에서|에게|한테|께서|부터|까지|으로|처럼|보다|마다|조차|마저|이나|이란|에는|에도|과의|와의|로는|로도|했다|한다|하는|하며|하고|해야|된다|됐다|되는|은|는|이|가|을|를|의|에|도|로|과|와|만|서|며|고)$/
-const STOP = new Set('속보 단독 종합 영상 신년사 오늘 내일 올해 내년 지난해 작년 새해 첫날 위해 대한 관련 이번 통해 가장 모든 우리 지금 이유 최대 최고 최초 사상 결국 이상 이하 있는 없는 없다 있다 한다 했다 된다 기자 뉴스 사진 연합뉴스 뉴시스 서울 대통령 정부 한국 미국 2026 2027 2026년 2027년 1월 12월 1일 31일'.split(' '))
+const STOP = new Set('속보 단독 종합 영상 신년사 오늘 내일 올해 내년 지난해 작년 새해 첫날 벽두 정미년 시작한 위해 대한 관련 이번 통해 가장 모든 우리 지금 이유 최대 최고 최초 사상 결국 이상 이하 있는 없는 없다 있다 한다 했다 된다 기자 뉴스 사진 연합뉴스 뉴시스 서울 대통령 정부 한국 미국 2026 2027 2026년 2027년 1월 12월 1일 31일'.split(' '))
+
+/** 나라마다 부르는 말. 낱말은 비슷해도 나라가 하나도 겹치지 않으면 다른 사건으로 본다(사우디의 요격과 북한의 요격) */
+const LAND: RegExp[] = [/북한|김정은|김여정|김주애|평양/, /미국|트럼프|백악관|펜타곤/, /중국|시진핑|베이징/, /일본|도쿄|자위대/, /러시아|푸틴|크렘린/, /우크라이나|젤렌스키/, /이란|테헤란|하메네이|혁명수비대/, /이스라엘|네타냐후|아이젠코트|텔아비브/, /사우디/, /쿠바|카스트로/, /대만|타이완/, /베네수엘라|베네수|마두로/, /영국|런던/, /프랑스|마크롱/, /독일|베를린/, /인도(?![적주네])/, /캐나다/, /카타르/, /쿠웨이트/, /이라크/, /UAE|아랍에미리트|두바이/, /바레인/, /요르단/, /튀르키예|에르도안/, /이집트/, /미얀마/, /태국/, /베트남/, /필리핀/, /교황|바티칸/]
+export function lands(title: string): number[] { for (const [re, to] of ABBR) title = title.replace(re, to); return LAND.flatMap((re, i) => (re.test(title) ? [i] : [])) }
 
 export function tokens(title: string, body = ''): Map<string, number> {
   const v = new Map<string, number>()
@@ -36,7 +40,12 @@ export function cluster(docs: Doc[], opt = { join: 0.36, merge: 0.46, hours: 30 
   for (const v of raw) for (const k of v.keys()) df.set(k, (df.get(k) ?? 0) + 1)
   const N = docs.length
   const vec = raw.map((v) => { for (const [k, w] of v) v.set(k, w * Math.log(1 + N / (1 + (df.get(k) ?? 0)))); return norm(v) })
-  type C = { sum: Vec; cen: Vec; idx: number[]; t: number }
+  const land = docs.map((d) => lands(d.title))
+  type C = { sum: Vec; cen: Vec; idx: number[]; t: number; land: Map<number, number>; told: number }
+  const visit = (c: C, l: number[]) => { if (l.length) c.told++; for (const x of l) c.land.set(x, (c.land.get(x) ?? 0) + 1) }
+  // 둘 다 나라를 말하는데, 한쪽이 주로 말하는 나라가 다른 쪽에 없으면 비슷한 정도를 깎는다
+  const main = (c: C) => [...c.land].filter(([, n]) => n >= c.told * 0.25).map(([x]) => x)
+  const apart = (a: number[], b: number[]) => (a.length && b.length && !a.some((x) => b.includes(x)) ? 0.6 : 1)
   const cs: C[] = []
   const inv = new Map<string, Set<number>>()
   const order = docs.map((_, i) => i).sort((a, b) => docs[a].date - docs[b].date)
@@ -48,19 +57,19 @@ export function cluster(docs: Doc[], opt = { join: 0.36, merge: 0.46, hours: 30 
     let best = -1, bs = opt.join
     for (const [c, n] of cand) {
       if (n < 2 || !cs[c].idx.length || docs[i].date - cs[c].t > opt.hours * 3600e3) continue
-      const s = dot(vec[i], cs[c].cen)
+      const s = dot(vec[i], cs[c].cen) * apart(land[i], main(cs[c]))
       if (s > bs) { bs = s; best = c }
     }
-    if (best < 0) { cs.push({ sum: new Map(vec[i]), cen: new Map(vec[i]), idx: [i], t: docs[i].date }); best = cs.length - 1 }
+    if (best < 0) { cs.push({ sum: new Map(vec[i]), cen: new Map(vec[i]), idx: [i], t: docs[i].date, land: new Map(), told: 0 }); best = cs.length - 1 }
     else { const c = cs[best]; for (const [k, x] of vec[i]) c.sum.set(k, (c.sum.get(k) ?? 0) + x); refresh(c); c.idx.push(i); c.t = Math.max(c.t, docs[i].date) }
-    index(best, vec[i])
+    index(best, vec[i]); visit(cs[best], land[i])
   }
   // 따로 시작한 같은 사건을 한 번 더 합친다
   const live = cs.map((_, i) => i)
   for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
     const A = cs[a], B = cs[b]
     if (!A.idx.length || !B.idx.length || A.idx.length + B.idx.length < 3 || Math.abs(A.t - B.t) > opt.hours * 3600e3) continue
-    if (dot(A.cen, B.cen) > opt.merge) { for (const [k, x] of B.sum) A.sum.set(k, (A.sum.get(k) ?? 0) + x); A.idx.push(...B.idx); A.t = Math.max(A.t, B.t); B.idx = []; refresh(A) }
+    if (dot(A.cen, B.cen) * apart(main(A), main(B)) > opt.merge) { for (const [k, x] of B.sum) A.sum.set(k, (A.sum.get(k) ?? 0) + x); for (const i of B.idx) visit(A, land[i]); A.idx.push(...B.idx); A.t = Math.max(A.t, B.t); B.idx = []; refresh(A) }
   }
   return cs.filter((c) => c.idx.length).map((c) => c.idx.map((i) => docs[i]).sort((x, y) => y.date - x.date))
 }
