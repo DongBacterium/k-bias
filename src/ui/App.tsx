@@ -38,7 +38,11 @@ export function App() {
   const pick = (t: string) => { haptic(); if (t === tab.current && !pushed) scrollTo({ top: 0, behavior: 'smooth' }); else go(t) }
   const detail = v && pushed ? <Pushed v={v} path={cur} wide={wide} /> : null
   const fresh = next && v ? next.articles.filter((a) => !v.art.has(a.i)).length : 0
-  const a = sheetId && v ? v.art.get(sheetId) : null
+  // 보던 기사가 새로 받은 목록에서 빠져도 창은 그대로 둔다. 처음부터 없으면(이틀 지난 링크) 알려 주고 아래 화면으로 돌아간다
+  const held = useRef<Article | null>(null), got = sheetId && v ? v.art.get(sheetId) : null
+  if (got) held.current = got
+  const a = got ?? (held.current?.i === sheetId ? held.current : null), gone = !!sheetId && !!v && !v.feed.part && !a
+  useEffect(() => { if (gone) { say('지난 기사예요. 기사는 이틀 동안만 보여 드려요'); replace(under.current) } }, [gone])
 
   return (
     <MotionConfig reducedMotion="user">
