@@ -110,14 +110,15 @@ byId.clear(); for (const a of stay) byId.set(a.i, a)
 const big = await loadBig(process.env.BIG_DIR)
 // 큰 모델을 잠깐 못 쓰면 이미 잰 점수는 지키고, 새 제목만 가벼운 엔진으로 재 두었다가 다음번에 다시 잰다
 const hold = !big && !!prev?.m?.startsWith('big/'), engine = big ? `big/${big.id}` : hold ? prev!.m! : `${MODEL_ID}/${LEAN_ID}`
-const set = (a: Article, p: number, l: number | null) => { if (a.p !== p || (a.l ?? null) !== l || was.get(a.i) !== a.t) { delete a.w; delete a.y } a.p = p; if (l === null) delete a.l; else a.l = l }
+/** 점수가 조금만 달라졌으면 찾아 둔 이유는 그대로 쓴다. 모델을 바꿨을 때 이유가 한꺼번에 사라지지 않는다 */
+const moved = (a: Article, p: number, l: number | null) => was.get(a.i) !== a.t || Math.abs(a.p - p) > 8 || (a.l === undefined) !== (l === null) || Math.abs((a.l ?? 0) - (l ?? 0)) > 10 || (p < 25 && Math.abs(l ?? 0) < EVEN)
+const set = (a: Article, p: number, l: number | null) => { if (moved(a, p, l)) { delete a.w; delete a.y } a.p = p; if (l === null) delete a.l; else a.l = l }
 // 제목 다듬는 규칙을 고치면 모두, 진영 이름표를 고치면 정치 제목만 다시 잰다
 const print = (...f: string[]) => hash(f.map((x) => readFileSync(new URL(`../src/engine/${x}.ts`, import.meta.url), 'utf8')).join()).slice(0, 4)
 const rules = hold ? prev!.r : `${print('normalize')}.${print('actors', 'lean')}`, [r0, r1] = (rules ?? '').split('.'), [q0, q1] = (prev?.r ?? r0).split('.')
 const stale = (a: Article) => prev?.m !== engine || q0 !== r0 || (q1 !== r1 && (a.l !== undefined || political(parseTitle(a.t).clean).length > 0))
 if (big) {
   // 이미 잰 제목은 다시 재지 않는다
-  if (prev?.m !== engine) for (const a of byId.values()) { delete a.w; delete a.y }
   const todo = [...byId.values()].filter((a) => a.z || stale(a) || was.get(a.i) !== a.t), t0 = Date.now()
   const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => { set(a, r[k].p, r[k].l); delete a.z }); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
   // 점수를 만든 말 찾기는 오래 걸리므로, 새 기사부터 정해진 시간만큼만 하고 나머지는 다음번에 잇는다. 속보가 늦어지지 않게 한다
