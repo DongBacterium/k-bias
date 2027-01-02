@@ -12,6 +12,7 @@ import { levelOf, MODEL_EVAL, MODEL_ID, score } from '../src/engine/score.ts'
 import { EVEN, lean, LEAN_EVAL, LEAN_ID, political, sideOf } from '../src/engine/lean.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
+import { first } from '../src/engine/front.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
 
 const out = process.argv[2] ?? 'public/data'
@@ -186,6 +187,7 @@ else for (const i of fresh) { const a = art.get(i); if (a) count(a) }
 for (const d of Object.keys(daily.days).sort().slice(0, -30)) delete daily.days[d]
 
 writeFileSync(`${out}/feed.json`, JSON.stringify(feed))
+writeFileSync(`${out}/first.json`, JSON.stringify(first(feed)))
 writeFileSync(`${out}/daily.json`, JSON.stringify(daily))
 if (fx < 0) writeFileSync(`${out}/status.json`, JSON.stringify(status))
 const ok = status.feeds.filter((f) => f.ok).length

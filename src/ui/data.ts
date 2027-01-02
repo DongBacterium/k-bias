@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { look, type Look } from '../engine/front.ts'
 import type { Article, Daily, Feed, Issue } from '../engine/types.ts'
 
 const SITE = 'https://dongbacterium.github.io/k-bias/'
@@ -12,13 +13,18 @@ const subs = new Set<() => void>()
 const set = (p: Partial<S>) => { st = { ...st, ...p }; subs.forEach((f) => f()) }
 const get = async <T,>(f: string) => { const r = await fetch(`${base}data/${f}?t=${Math.floor(Date.now() / 30e3)}`, { cache: 'no-cache' }); if (!r.ok) throw new Error(String(r.status)); return (await r.json()) as T }
 
+/** index.html이 화면 코드보다 먼저 받기 시작한 작은 피드 */
+const early = async () => { const w = globalThis as { __first?: Promise<Feed | null> }, p = w.__first ?? get<Feed>('first.json').catch(() => null); delete w.__first; const f = await p; return f?.part ? f : null }
+
 /** 사용자가 보고 있을 때는 바로 바꾸지 않고 '새 기사' 알림으로 먼저 알려 준다 */
 export async function refresh(now = false) {
   if (st.busy) return
   set({ busy: true })
   try {
+    // 처음 열 때는 첫 화면에 필요한 것만 담은 작은 파일부터 그린다
+    if (!st.feed) { const f = await early(); if (f && !st.feed) set({ feed: f, err: false }) }
     const feed = await get<Feed>('feed.json')
-    if (!st.feed || now) set({ feed, next: null, err: false })
+    if (!st.feed || st.feed.part || now) set({ feed, next: null, err: false })
     else if (feed.at > st.feed.at) set({ next: feed, err: false })
     else set({ err: false })
     if (!st.daily || now) get<Daily>('daily.json').then((daily) => set({ daily })).catch(() => {})
@@ -37,14 +43,10 @@ export function usePolling() {
   }, [])
 }
 
-export interface View { feed: Feed; art: Map<string, Article>; issueOf: Map<string, Issue>; issue: Map<string, Issue> }
+export interface View extends Look { issue: Map<string, Issue> }
 export function useView(): View | null {
   const { feed } = useStore()
-  return useMemo(() => {
-    if (!feed) return null
-    const issueOf = new Map<string, Issue>(); for (const x of feed.issues) for (const a of x.a) issueOf.set(a, x)
-    return { feed, art: new Map(feed.articles.map((a) => [a.i, a])), issueOf, issue: new Map(feed.issues.map((x) => [x.id, x])) }
-  }, [feed])
+  return useMemo(() => (feed ? { ...look(feed), issue: new Map(feed.issues.map((x) => [x.id, x])) } : null), [feed])
 }
 
 export const SECTIONS = [['', '전체'], ['politics', '정치'], ['economy', '경제'], ['society', '사회'], ['world', '국제']] as const

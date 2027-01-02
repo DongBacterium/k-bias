@@ -7,6 +7,7 @@ import model from './lean_model.json' with { type: 'json' }
 import { ACTORS, ISSUES, rulingOn, type Camp, type Role } from './actors.ts'
 import { extract } from './features.ts'
 import { parseTitle } from './normalize.ts'
+import { leanPct, sideOf } from './scale.ts'
 export interface Mention { camp: Camp; role: Role; start: number; end: number; text: string }
 const RULES = [...ACTORS, ...ISSUES].map(([camp, role, re]) => ({ camp, role, re: new RegExp(re, 'g') }))
 /** day는 기사 날짜(YYYY-MM-DD). 없으면 지금 */
@@ -119,13 +120,7 @@ function bigrams(s: string): string[] {
 const M = model as unknown as { f: Lean; g: Lean; eval: Record<string, number> }
 export const LEAN_EVAL = M.eval
 export const LEAN_ID = Object.values(M.g).reduce((a, b) => a + Math.abs(b), 0).toFixed(1)
-/** 모델이 낸 값(−2~2)을 화면의 −97~97로 바꾼다. 살짝 기울면 40, 뚜렷하면 80 */
-export const leanPct = (v: number) => Math.sign(v) * Math.round(Math.min(97, 40 * Math.abs(v)))
-/** 이 안쪽은 치우침이 거의 없다고 본다 */
-export const EVEN = 20
-export type Side = 'L' | 'M' | 'R'
-export const sideOf = (p: number): Side => (p >= EVEN ? 'R' : p <= -EVEN ? 'L' : 'M')
-export const SIDE = { L: '좌편향', M: '치우침 거의 없음', R: '우편향' } as const
+export { EVEN, leanPct, SIDE, sideOf, type Side } from './scale.ts'
 
 /** −는 진보 진영(좌), +는 보수 진영(우)에 유리하게 읽힌다. 국내 정치 제목이 아니면 null */
 export function lean(title: string, flip = false, day?: string): number | null {

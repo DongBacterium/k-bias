@@ -1,4 +1,4 @@
-import { EVEN, sideOf } from '../engine/lean.ts'
+import { EVEN, sideOf } from '../engine/scale.ts'
 import type { Article } from '../engine/types.ts'
 
 export interface Seen { i: string; o: string; p: number; l?: number; /** 본 시각 */ d: number }
