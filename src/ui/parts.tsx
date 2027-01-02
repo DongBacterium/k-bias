@@ -154,5 +154,6 @@ export const Icon = {
   news: (on: boolean) => I(on ? <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4.6h8M8 12h8m-8 3.4h5" style={{ stroke: 'var(--card)', fill: 'currentColor' }} /> : <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 4.6h8M8 12h8m-8 3.4h5" />),
   check: (on: boolean) => I(<><path d="M3.5 15.6a8.5 8.5 0 0 1 17 0" fill="none" strokeWidth={on ? 2.8 : 1.9} /><path d="m12 15.4 3.6-5" strokeWidth={on ? 2.8 : 1.9} /><circle cx="12" cy="15.8" r="1.5" fill="currentColor" /></>),
   outlet: (on: boolean) => I(<><rect x="4" y="12" width="3.6" height="8" rx="1" /><rect x="10.2" y="4" width="3.6" height="16" rx="1" /><rect x="16.4" y="8.4" width="3.6" height="11.6" rx="1" /></>, on),
+  bell: (on: boolean) => I(<><path d="M6 10.2a6 6 0 0 1 12 0c0 4.6 1.9 6 1.9 6H4.1S6 14.8 6 10.2z" /><path d="M10 19.4a2.2 2.2 0 0 0 4 0" fill="none" /></>, on),
   phone: I(<><rect x="7" y="3" width="10" height="18" rx="2.6" /><path d="M11 18h2" /></>), back: I(<path d="M15 5 8 12l7 7" />), info: I(<><circle cx="12" cy="12" r="8.6" /><path d="M12 11.2v4.9M12 7.9v.1" /></>), share: I(<path d="M12 15V4m0 0L8 7.8M12 4l4 3.8M5.5 12.5V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6.5" />), x: I(<path d="m6.5 6.5 11 11m0-11-11 11" />), out: I(<path d="M8 16 16.5 7.5M9.5 7.5h7v7" />),
 }

@@ -47,3 +47,15 @@ export function first(feed: Feed): Feed {
   for (const a of b.list) { const x = v.issueOf.get(a.i); if (x) show.add(x) }
   return { ...feed, part: { n: feed.articles.length, only: b.only, brk: b.list.map((a) => a.i), split: S?.id, top: T?.id }, articles: feed.articles.filter((a) => arts.has(a.i)), issues: feed.issues.filter((x) => show.has(x)) }
 }
+
+/** 안드로이드 앱의 속보 알림이 15분마다 읽는 파일. 세 시간 안에 처음 나와 여덟 곳 넘게 다룬 속보만, 많이 보도된 순서로 담는다 */
+export interface Alert { x: string; /** 이슈의 가장 담백한 편인 제목 */ t: string; b: string; d: number }
+export function alerts(feed: Feed): Alert[] {
+  const v = look(feed), S = new Map(sides(v).map((s) => [s.x.id, s]))
+  return [...feed.issues].sort((p, q) => q.n - p.n).flatMap((x): Alert[] => {
+    const A = x.a.map((i) => v.art.get(i)).filter((a): a is Article => !!a), d = Math.min(...A.map((a) => a.d)), s = S.get(x.id)
+    if (x.n < 8 || feed.at - d > 3 * H || !A.some((a) => a.b)) return []
+    const P = A.map((a) => a.p), lean = s ? ` · 좌 ${-s.l.l!}%부터 우 ${s.r.l}%까지 갈렸어요` : ''
+    return [{ x: x.id, t: x.h, b: `${x.n}곳 보도 · 프레이밍 ${Math.min(...P)}%부터 ${Math.max(...P)}%까지${lean}`, d }]
+  }).slice(0, 12)
+}

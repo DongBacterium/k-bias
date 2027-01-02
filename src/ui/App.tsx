@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, MotionConfig, useDragControls, useMotionValue, useTransform } from 'motion/react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { breaking, H, hot, reach, sides, type Sides } from '../engine/front.ts'
 import { LEVELS, sideOf } from '../engine/scale.ts'
 import type { Article, Issue } from '../engine/types.ts'
@@ -91,7 +91,7 @@ function Loading({ err, home = false, wide = false }: { err: boolean; home?: boo
   )
 }
 const HomeHead = ({ wide }: { wide: boolean }) => <>
-  <header className="top">{wide ? <span /> : <Logo />}{!wide && <Tap scale={0.88} className="ib" aria-label="어떻게 재나요" onClick={() => go('/about')}>{Icon.info}</Tap>}</header>
+  <header className="top">{wide ? <span /> : <Logo />}<Bell />{!wide && <Tap scale={0.88} className="ib" aria-label="어떻게 재나요" onClick={() => go('/about')}>{Icon.info}</Tap>}</header>
   <h1>이 뉴스, 어느 쪽으로<br />얼마나 기울었을까요?</h1>
 </>
 
@@ -177,6 +177,7 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       {top && <Hero v={v} x={top} />}
       <MineCard />
       <InstallCard />
+      <AlertCard />
 
       <h2>같은 사건, 다르게 쓴 제목</h2>
       <div className="filters"><Chips id="sec" value={sec} onChange={(s) => { setSec(s); setMore(20) }} items={SECTIONS} /><Seg id="by" value={by} onChange={setBy} items={[['n', '많이 보도'], ['lr', '좌우 갈림'], ['gap', '표현 갈림'], ['new', '최신']]} /></div>
@@ -197,6 +198,32 @@ function InstallCard() {
   if (installed || device === 'desktop' || off) return null
   return <div className="card inst"><Tap scale={0.98} className="go" onClick={() => go('/install')}><AppMark /><span><b>앱으로 쓰기</b><em>{device === 'ios' ? '홈 화면에 추가하면 앱처럼 열려요' : '안드로이드 앱을 바로 설치해요'}</em></span></Tap><Tap scale={0.85} className="ib" aria-label="닫기" onClick={() => { try { localStorage.setItem('kb-inst', '1') } catch { /* 저장 못 해도 닫는다 */ } setOff(true) }}>{Icon.x}</Tap></div>
 }
+
+/** 속보 알림은 안드로이드 앱에서만 켤 수 있다. 상태는 앱이 쥐고 있고, 화면은 물어봐서 그린다 */
+interface AlertState { on: boolean; blocked: boolean }
+type AlertPlug = Record<'state' | 'turnOn' | 'turnOff', () => Promise<AlertState>>
+const plug = isNative ? (globalThis as { Capacitor?: { Plugins?: { Alerts?: AlertPlug } } }).Capacitor?.Plugins?.Alerts : undefined
+let alertOn: boolean | null = null
+const bells = new Set<() => void>(), setAlert = (x: AlertState) => { alertOn = x.on; bells.forEach((f) => f()) }
+if (plug) plug.state().then(setAlert).catch(() => {})
+const useAlert = () => useSyncExternalStore((f) => { bells.add(f); return () => bells.delete(f) }, () => alertOn)
+async function toggleAlert() {
+  if (!plug) return
+  try {
+    const was = alertOn, x = await (was ? plug.turnOff() : plug.turnOn()); setAlert(x)
+    say(was ? '속보 알림을 껐어요' : x.on ? '속보 알림을 켰어요' : '휴대폰 설정에서 K-BIAS 알림을 허용해 주세요')
+  } catch { say('알림을 바꾸지 못했어요') }
+}
+function Bell() {
+  const on = useAlert()
+  return on === null ? null : <Tap scale={0.88} className="ib bell" aria-label="속보 알림" aria-pressed={on} onClick={toggleAlert}>{Icon.bell(on)}</Tap>
+}
+/** 알림을 아직 켜지 않은 사람에게 한 번 권한다 */
+function AlertCard() {
+  const on = useAlert(), [off, setOff] = useState(() => { try { return !!localStorage.getItem('kb-bell') } catch { return false } })
+  if (on !== false || off) return null
+  return <div className="card inst"><Tap scale={0.98} className="go" onClick={toggleAlert}><i className="bellm">{Icon.bell(true)}</i><span><b>속보 알림 받기</b><em>프레이밍과 좌우 갈림을 %로 알려드려요</em></span></Tap><Tap scale={0.85} className="ib" aria-label="닫기" onClick={() => { try { localStorage.setItem('kb-bell', '1') } catch { /* 저장 못 해도 닫는다 */ } setOff(true) }}>{Icon.x}</Tap></div>
+}
 const AppMark = () => <svg className="mark" viewBox="0 0 512 512" aria-hidden><rect width="512" height="512" rx="130" fill="var(--ink)" /><g transform="rotate(-14 256 256)"><rect x="90" y="236" width="332" height="40" rx="20" fill="var(--card)" /><circle cx="338" cy="176" r="54" fill="var(--v2)" /></g></svg>
 function Install({ wide }: { wide: boolean }) {
   const [by, setBy] = useState<'ios' | 'android'>(device === 'android' ? 'android' : 'ios')
@@ -207,7 +234,7 @@ function Install({ wide }: { wide: boolean }) {
         <h1 className="iss">휴대폰에 두고<br />바로 열어 보세요</h1>
         <div className="filters"><Seg id="inst" value={by} onChange={setBy} items={[['ios', '아이폰'], ['android', '안드로이드']]} /></div>
         <ol className="steps">{steps.map((s, i) => <li key={s}><i>{i + 1}</i><span>{s}</span></li>)}</ol>
-        {by === 'android' && <><a className="btn tap" href={APK} onClick={() => haptic('medium')}>안드로이드 앱 내려받기</a><p className="note foot">약 1MB예요. 플레이 스토어에 올리기 전이라 파일로 설치해요. 다른 앱에서 기사를 공유할 때 K-BIAS를 고르면 바로 재 드려요.</p></>}
+        {by === 'android' && <><a className="btn tap" href={APK} onClick={() => haptic('medium')}>안드로이드 앱 내려받기</a><p className="note foot">약 1MB예요. 플레이 스토어에 올리기 전이라 파일로 설치해요. 여러 곳이 다룬 속보가 나오면 프레이밍 %와 함께 알려드리고, 다른 앱에서 기사를 공유할 때 K-BIAS를 고르면 바로 재 드려요.</p></>}
         {by === 'ios' && <p className="note foot">앱 스토어에 올리기 전이라 홈 화면에 추가하는 방식으로 써요. 화면과 기능은 앱과 같아요.</p>}
       </div></>
   )
