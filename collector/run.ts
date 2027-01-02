@@ -103,6 +103,9 @@ for (const it of items) {
   if (r.kind === 'opinion') a.k = 'opinion'
   byId.set(i, a); seenTitle.set(kt, i); if (it.body) bodies.set(i, it.body); fresh.push(i)
 }
+// 언론사마다 최근 기사만 남긴다. 버릴 기사를 매번 다시 재지 않게 점수를 매기기 전에 줄인다
+const per = new Map<string, number>(), stay = [...byId.values()].sort((a, b) => b.d - a.d).filter((a) => { const n = (per.get(a.o) ?? 0) + 1; per.set(a.o, n); return n <= MAX_PER_OUTLET })
+byId.clear(); for (const a of stay) byId.set(a.i, a)
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
 const big = await loadBig(process.env.BIG_DIR), engine = big ? `big/${big.id}` : `${MODEL_ID}/${LEAN_ID}`
 const set = (a: Article, p: number, l: number | null) => { a.p = p; delete a.w; delete a.y; if (l === null) delete a.l; else a.l = l }
@@ -122,8 +125,7 @@ const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h ===
 const guess = learn(known)
 for (const a of byId.values()) if (a.s === 'all') { const c = hint(a.u) ?? (leisure(a.t) ? 'etc' : guess(a.t)); if (c && c !== 'etc') { a.s = c; a.g = 1 } }
 
-const per = new Map<string, number>()
-const articles = [...byId.values()].sort((a, b) => b.d - a.d).filter((a) => { const n = (per.get(a.o) ?? 0) + 1; per.set(a.o, n); return n <= MAX_PER_OUTLET })
+const articles = [...byId.values()]
 
 const docs = articles.filter((a) => a.k !== 'opinion').map((a) => ({ id: a.i, outlet: a.o, title: parseTitle(a.t).clean, body: bodies.get(a.i), date: a.d }))
 const median = (x: number[]) => { const s = [...x].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) }
@@ -179,5 +181,5 @@ writeFileSync(`${out}/feed.json`, JSON.stringify(feed))
 writeFileSync(`${out}/daily.json`, JSON.stringify(daily))
 if (fx < 0) writeFileSync(`${out}/status.json`, JSON.stringify(status))
 const ok = status.feeds.filter((f) => f.ok).length
-console.log(`기사 ${articles.length} (새로 ${fresh.length}), 이슈 ${issues.length}, 언론사 ${Object.keys(outlets).length}, 피드 ${ok}/${status.feeds.length}`)
+console.log(`기사 ${articles.length} (새로 ${fresh.filter((i) => art.has(i)).length}), 이슈 ${issues.length}, 언론사 ${Object.keys(outlets).length}, 피드 ${ok}/${status.feeds.length}`)
 if (fx < 0 && ok === 0) { console.error('모든 피드가 실패했어요'); process.exit(1) }
