@@ -4,6 +4,7 @@
  */
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
+import { cpus } from 'node:os'
 import { leanPct, mask, mentions } from '../src/engine/lean.ts'
 import { cut, parts, spans, type Span } from '../src/engine/explain.ts'
 import { parseTitle } from '../src/engine/normalize.ts'
@@ -12,7 +13,7 @@ import type { Evals } from '../src/engine/types.ts'
 import json from './big.json' with { type: 'json' }
 
 /** frame이 비어 있으면 프레이밍은 가벼운 엔진이 잰다 */
-const cfg = json as { id: string; /** 여러 개면 평균을 쓴다 */ frame: string[]; lean: string[]; pad: number; eval?: Partial<Evals> }
+const cfg = json as { id: string; /** 여러 개면 평균을 쓴다 */ frame: string[]; lean: string[]; pad: number; eval?: Partial<Evals>; /** 어느 기계에서나 같은 값이 나오는지 확인하는 제목. collector/check.ts가 적는다 */ check?: { t: string; p: number; l: number | null }[] }
 
 /** BERT 방식 토큰 나누기. 파이썬 쪽과 같은 번호가 나오는지 tests/big.test.ts에서 확인한다 */
 export function tokenizer(vocab: string) {
@@ -44,7 +45,7 @@ export function tokenizer(vocab: string) {
 }
 
 export interface Big { id: string; eval: Evals; score(titles: string[]): Promise<{ p: number; l: number | null }[]>; /** 어느 말이 점수를 만들었는지: 그 말을 뺐을 때 내려가는 만큼 */ explain(titles: string[], got: { p: number; l: number | null }[]): Promise<{ w: Span[]; v: Span[] }[]> }
-export async function loadBig(dir: string | undefined): Promise<Big | null> {
+export async function loadBig(dir: string | undefined, check = true): Promise<Big | null> {
   if (!dir || !cfg.lean.length || ![...cfg.frame, ...cfg.lean, 'vocab.txt'].every((f) => existsSync(`${dir}/${f}`))) return null
   try {
     const ort = createRequire(`${dir}/`)('onnxruntime-node')
@@ -61,7 +62,7 @@ export async function loadBig(dir: string | undefined): Promise<Big | null> {
       }
       return out
     }
-    return {
+    const big: Big = {
       id: cfg.id, eval: { frame: cfg.eval?.frame ?? MODEL_EVAL, lean: cfg.eval?.lean ?? {} },
       async score(titles) {
         const mean = async (files: string[], f: (s: unknown) => Promise<number[]>, n: number) => { const o = new Array<number>(n).fill(0); for (const x of files) { const y = await f(await load(x)); y.forEach((v, i) => { o[i] += v / files.length }) } return o }
@@ -88,5 +89,12 @@ export async function loadBig(dir: string | undefined): Promise<Big | null> {
         return res
       },
     }
+    // 8비트 계산은 CPU 기종에 따라 넘쳐서 잘릴 수 있다. 답을 아는 제목부터 재 보고, 값이 다르면 이 기계에서는 쓰지 않는다
+    if (check && cfg.check?.length) {
+      const y = await big.score(cfg.check.map((c) => c.t)), off = cfg.check.filter((c, i) => Math.abs(c.p - y[i].p) > 4 || Math.abs((c.l ?? 0) - (y[i].l ?? 0)) > 8)
+      console.log(`CPU ${cpus()[0]?.model}: 확인 제목 ${cfg.check.length}개 중 ${off.length}개 어긋남`)
+      if (off.length) { console.warn('이 기계에서는 큰 모델의 값이 달라서 쓰지 않아요'); return null }
+    }
+    return big
   } catch (e) { console.warn('큰 모델을 읽지 못해 가벼운 엔진을 써요:', String(e).slice(0, 200)); return null }
 }

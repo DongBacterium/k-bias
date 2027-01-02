@@ -107,16 +107,19 @@ for (const it of items) {
 const per = new Map<string, number>(), stay = [...byId.values()].sort((a, b) => b.d - a.d).filter((a) => { const n = (per.get(a.o) ?? 0) + 1; per.set(a.o, n); return n <= MAX_PER_OUTLET })
 byId.clear(); for (const a of stay) byId.set(a.i, a)
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
-const big = await loadBig(process.env.BIG_DIR), engine = big ? `big/${big.id}` : `${MODEL_ID}/${LEAN_ID}`
+const big = await loadBig(process.env.BIG_DIR)
+// 큰 모델을 잠깐 못 쓰면 이미 잰 점수는 지키고, 새 제목만 가벼운 엔진으로 재 두었다가 다음번에 다시 잰다
+const hold = !big && !!prev?.m?.startsWith('big/'), engine = big ? `big/${big.id}` : hold ? prev!.m! : `${MODEL_ID}/${LEAN_ID}`
 const set = (a: Article, p: number, l: number | null) => { if (a.p !== p || (a.l ?? null) !== l || was.get(a.i) !== a.t) { delete a.w; delete a.y } a.p = p; if (l === null) delete a.l; else a.l = l }
 // 제목 다듬는 규칙을 고치면 모두, 진영 이름표를 고치면 정치 제목만 다시 잰다
 const print = (...f: string[]) => hash(f.map((x) => readFileSync(new URL(`../src/engine/${x}.ts`, import.meta.url), 'utf8')).join()).slice(0, 4)
-const rules = `${print('normalize')}.${print('actors', 'lean')}`, [r0, r1] = rules.split('.'), [q0, q1] = (prev?.r ?? r0).split('.')
+const rules = hold ? prev!.r : `${print('normalize')}.${print('actors', 'lean')}`, [r0, r1] = (rules ?? '').split('.'), [q0, q1] = (prev?.r ?? r0).split('.')
 const stale = (a: Article) => prev?.m !== engine || q0 !== r0 || (q1 !== r1 && (a.l !== undefined || political(parseTitle(a.t).clean).length > 0))
 if (big) {
   // 이미 잰 제목은 다시 재지 않는다
-  const todo = [...byId.values()].filter((a) => stale(a) || was.get(a.i) !== a.t), t0 = Date.now()
-  const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => set(a, r[k].p, r[k].l)); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
+  if (prev?.m !== engine) for (const a of byId.values()) { delete a.w; delete a.y }
+  const todo = [...byId.values()].filter((a) => a.z || stale(a) || was.get(a.i) !== a.t), t0 = Date.now()
+  const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => { set(a, r[k].p, r[k].l); delete a.z }); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
   // 점수를 만든 말 찾기는 오래 걸리므로, 새 기사부터 정해진 시간만큼만 하고 나머지는 다음번에 잇는다. 속보가 늦어지지 않게 한다
   const ask = [...byId.values()].filter((a) => !a.w && (a.p >= 25 || Math.abs(a.l ?? 0) >= EVEN)).sort((a, b) => b.d - a.d), t1 = Date.now(); let done = 0
   while (done < ask.length && Date.now() - t1 < WHY_MS) {
@@ -124,7 +127,7 @@ if (big) {
     part.forEach((a, k) => { a.w = e[k].w; if (e[k].v.length) a.y = e[k].v }); done += part.length
   }
   console.log(`이유 찾기 ${done}/${ask.length}개, ${Date.now() - t1}ms`)
-} else for (const a of byId.values()) set(a, score(a.t).pct, lean(a.t))
+} else for (const a of byId.values()) if (!hold || a.z || was.get(a.i) !== a.t) { set(a, score(a.t).pct, lean(a.t)); if (hold) a.z = 1 }
 const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h === 'etc' ? h : a.s !== 'all' ? a.s : h ?? (leisure(a.t) ? 'etc' as const : null); return c ? [{ t: a.t, c }] : [] })
 const guess = learn(known)
 for (const a of byId.values()) if (a.s === 'all') { const c = hint(a.u) ?? (leisure(a.t) ? 'etc' : guess(a.t)); if (c && c !== 'etc') { a.s = c; a.g = 1 } }
@@ -166,7 +169,7 @@ for (const x of [...issues].sort((a, b) => b.a.length - a.a.length)) {
 
 const outlets: Feed['outlets'] = {}
 for (const o of OUTLETS) if (articles.some((a) => a.o === o.id)) outlets[o.id] = { name: o.name, type: o.type, home: o.home }
-const feed: Feed = { v: 1, at: now, m: engine, r: rules, e: big?.eval ?? { frame: MODEL_EVAL, lean: LEAN_EVAL }, outlets, articles, issues }
+const feed: Feed = { v: 1, at: now, m: engine, r: rules, e: big?.eval ?? (hold ? prev!.e : undefined) ?? { frame: MODEL_EVAL, lean: LEAN_EVAL }, outlets, articles, issues }
 
 let daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
 const count = (a: Article) => {

@@ -1,36 +1,68 @@
 {
-  "id": "l338e-1df4-2322b",
+  "id": "l6a45-7469-b081",
   "frame": [
-    "frame-large-s0-338e6c30.onnx"
+    "frame-large-s0-6a45adac.onnx"
   ],
   "lean": [
-    "lean-large-s0-1df473aa.onnx",
-    "lean-large-s1-2322f2de.onnx"
+    "lean-large-s0-746945b6.onnx",
+    "lean-large-s1-b08129f5.onnx"
   ],
   "pad": 1,
   "ort": "1.31.1",
   "files": {
-    "frame-large-s0-338e6c30.onnx": "338e6c300ace672274449b33c5a4c82770eebc0caf43d1bff01a12171eba451c",
-    "lean-large-s0-1df473aa.onnx": "1df473aa4bf61c833a74ff4d825e93061904c66b9d464a8f1dc4cb48ca95c0b0",
-    "lean-large-s1-2322f2de.onnx": "2322f2debee3ea2b120aab93e449083f77e94c76d64ebd797043ec664be4f910",
+    "frame-large-s0-6a45adac.onnx": "6a45adacc01b8142e9b95231e3e044f8572658db030af602bcf6008a80ad1957",
+    "lean-large-s0-746945b6.onnx": "746945b618b02e53f264c67be39b96acf77d01f5f947664082d72037a10eb9d3",
+    "lean-large-s1-b08129f5.onnx": "b08129f569b0bfe2ff2dd3b160211812c7d4c30557bb4aef6ba40d85104105dd",
     "vocab.txt": "0645b9613784a5ae1305e9a89dd4e9058d91b242a626ede7663092df1708a646"
   },
   "eval": {
     "frame": {
       "n": 407,
       "train": 1751,
-      "within1": 0.993,
-      "auc2": 0.958,
-      "mae": 6.86,
-      "rho": 0.866
+      "within1": 0.99,
+      "auc2": 0.959,
+      "mae": 6.83,
+      "rho": 0.868
     },
     "lean": {
       "n": 346,
       "train": 1728,
-      "pair": 0.949,
-      "ok": 0.85,
+      "pair": 0.952,
+      "ok": 0.869,
       "wrong": 0.04,
-      "same": 0.815
+      "same": 0.824
     }
-  }
+  },
+  "check": [
+    {
+      "t": "국힘 \"이재명 정권의 오만, 국민이 심판할 것\"",
+      "p": 41,
+      "l": 42
+    },
+    {
+      "t": "민주 \"국힘, 내란 세력과 결별해야\" 맹폭",
+      "p": 41,
+      "l": -35
+    },
+    {
+      "t": "결국 터졌다…버스요금 폭탄에 서민만 피눈물",
+      "p": 68,
+      "l": null
+    },
+    {
+      "t": "여야, 본회의서 예산안 처리 합의",
+      "p": 4,
+      "l": null
+    },
+    {
+      "t": "한국은행, 기준금리 2.5%로 동결",
+      "p": 3,
+      "l": null
+    },
+    {
+      "t": "장동혁 \"이 대통령, 지금 하는 일이 딱 패륜\"",
+      "p": 63,
+      "l": 52
+    }
+  ]
 }
