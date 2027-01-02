@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, MotionConfig, useDragControls, useMotionValue, useTransform } from 'motion/react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LEVELS, MODEL_EVAL } from '../engine/score.ts'
 import { EVEN, LEAN_EVAL, sideOf } from '../engine/lean.ts'
 import type { Article, Issue } from '../engine/types.ts'
@@ -293,18 +293,21 @@ function News({ v }: { v: View }) {
 /** 넣은 글과 겹치는 낱말이 많은 기사. 짧게 넣으면 검색처럼 쓸 수 있다 */
 const grams2 = (s: string) => { const t = s.replace(/[^가-힣A-Za-z0-9一-龥]/g, ''), o = new Set<string>(); for (let i = 0; i + 2 <= t.length; i++) o.add(t.slice(i, i + 2)); return o }
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, Math.min(a.size, b.size)) }
+const gramsOf = new WeakMap<Article, Set<string>>()
+const grams3 = (a: Article) => { let g = gramsOf.get(a); if (!g) gramsOf.set(a, g = grams2(a.t)); return g }
 function similar(v: View, text: string): Article[] {
   const q = grams2(text); if (q.size < 1) return []
-  return v.feed.articles.flatMap((a) => { if (a.t === text) return []; const g = grams2(a.t); let k = 0; for (const x of q) if (g.has(x)) k++; const s = k / q.size; return s >= (q.size <= 4 ? 1 : 0.42) ? [{ a, s }] : [] }).sort((x, y) => y.s - x.s || y.a.d - x.a.d).slice(0, 8).map((x) => x.a)
+  return v.feed.articles.flatMap((a) => { if (a.t === text) return []; const g = grams3(a); let k = 0; for (const x of q) if (g.has(x)) k++; const s = k / q.size; return s >= (q.size <= 4 ? 1 : 0.42) ? [{ a, s }] : [] }).sort((x, y) => y.s - x.s || y.a.d - x.a.d).slice(0, 8).map((x) => x.a)
 }
 const SAMPLES = ['시의회, 버스요금 200원 인상안 의결', '결국 터졌다…버스요금 폭탄에 서민만 피눈물', '국민의힘 "민주당, 민생 외면한 폭주"', '민주당 "국민의힘, 민생 외면한 폭주"']
 function Check({ v, init }: { v: View; init: string }) {
   const [t, setT] = useState(init), ta = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (init) setT(init) }, [init])
   useEffect(() => { const e = ta.current; if (e) { e.style.height = 'auto'; e.style.height = `${e.scrollHeight}px` } }, [t])
-  const url = /^https?:\/\/\S+$/.test(t.trim()) ? t.trim() : ''
+  // 글자가 먼저 찍히고, 점수와 비슷한 기사는 바로 뒤따른다
+  const late = useDeferredValue(t), url = /^https?:\/\/\S+$/.test(late.trim()) ? late.trim() : ''
   const hit = url ? v.feed.articles.find((a) => a.u.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0] === url.replace(/^https?:\/\/(www\.|m\.)?/, '').split(/[?#]/)[0]) : null
-  const text = (hit ? hit.t : url ? '' : t).trim(), ready = text.replace(/\s/g, '').length >= 6
+  const text = (hit ? hit.t : url ? '' : late).trim(), ready = text.replace(/\s/g, '').length >= 6
   const near = useMemo(() => similar(v, text), [v, text]), known = hit ?? v.feed.articles.find((x) => x.t === text), own = useFine(ready && !known ? text : '')
   return (
     <div className="page">
@@ -441,7 +444,7 @@ function About({ wide, v }: { wide: boolean; v: View }) {
         <h2>이런 표현이 프레이밍을 움직여요</h2>
         <ul className="plainlist">{[['평가하는 말', '꼼수, 강행, 볼모처럼 잘잘못을 먼저 정하는 말'], ['감정을 건드리는 말', '충격, 공포, 피눈물처럼 느낌을 앞세우는 말'], ['싸움으로 그리는 말', '맹공, 내홍처럼 의견 차이를 전투로 바꾸는 말'], ['부풀리는 비유', '폭탄, 늪처럼 크기를 키우는 말'], ['따옴표에 실은 주장', '한쪽 주장만 그대로 옮긴 제목'], ['궁금증을 낚는 말', '핵심을 숨기고 누르게 하는 말']].map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul>
         <h2>중립을 지키려고 이렇게 해요</h2>
-        <ul className="plainlist"><li><b>언론사 이름을 가리고 재요</b><span>점수 계산에는 제목만 들어가요.</span></li><li><b>좌우에 같은 자를 대요</b><span>두 진영의 이름을 맞바꾸면 크기는 같고 방향만 바뀌게 만들었고, 제목 1,600여 개로 매번 확인해요.</span></li><li><b>정당 색을 피했어요</b><span>화면 색이 어느 쪽으로도 읽히지 않게 했어요.</span></li><li><b>한 언론사에 한 표만 줘요</b><span>이슈 점수는 언론사별 가운데 값으로 내요.</span></li></ul>
+        <ul className="plainlist"><li><b>언론사 이름을 가리고 재요</b><span>점수 계산에는 제목만 들어가요.</span></li><li><b>좌우에 같은 자를 대요</b><span>두 진영의 이름을 맞바꿔도 프레이밍 %는 그대로이고, 좌우는 크기가 같고 방향만 바뀌어요.</span></li><li><b>정당 색을 피했어요</b><span>화면 색이 어느 쪽으로도 읽히지 않게 했어요.</span></li><li><b>한 언론사에 한 표만 줘요</b><span>이슈 점수는 언론사별 가운데 값으로 내요.</span></li></ul>
         <h2>얼마나 정확한가요?</h2>
         <p>실제 기사 제목 {((e.train ?? 0) + (e.n ?? 0)).toLocaleString()}개를 언론사를 가린 채 AI가 6단계로 읽고 기준을 만들었어요. {e.n ? `그중 학습에 쓰지 않은 ${e.n}개로 확인했어요.` : '지금은 새로 들어온 기사로 시험지를 다시 만들고 있어요.'}</p>
         {e.n ? <div className="stats"><div><b>{Math.round((e.within1 ?? 0) * 100)}%</b><span>6단계 중 한 단계 안으로 맞힌 비율</span></div><div><b>{Math.round((e.auc2 ?? 0) * 100)}%</b><span>두 제목 중 해석을 얹은 쪽을 맞힌 비율</span></div><div><b>±{Math.round(e.mae ?? 0)}%p</b><span>평균 오차</span></div></div> : null}

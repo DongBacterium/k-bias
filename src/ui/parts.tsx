@@ -147,7 +147,7 @@ export function Chips<T extends string>({ id, value, onChange, items }: { id: st
 }
 
 /** 점수를 이미 잰 결과. w와 y는 그 말을 빼고 다시 쟀을 때 점수가 얼마나 내려가는지 */
-export interface Scored { p: number; l?: number; w?: Span[]; y?: Span[] }
+export interface Scored { p: number; l?: number; w?: Span[]; y?: Span[]; /** 이유를 아직 찾는 중 */ wait?: boolean }
 /** 점수와 이유. 기사 창과 재보기 화면이 함께 쓴다 */
 export function Breakdown({ title, a, children }: { title: string; /** 언어 모델이 이미 낸 값. 없으면 낱말 엔진으로 잰다 */ a?: Scored; children?: ReactNode }) {
   const r = useMemo(() => {
@@ -175,6 +175,7 @@ export function Breakdown({ title, a, children }: { title: string; /** 언어 �
         : <p className="side none">국내 정치 제목이 아니라서 좌우는 재지 않았어요.</p>}
       <p className="quoted"><Marked title={title} a={a} /></p>
       {children}
+      {a?.wait ? <div className="sk why-wait" role="status" aria-label="이유를 찾는 중" /> : <>
       {side.length > 0 && <><h3>왜 {SIDE[sideOf(l!)]}인가요?</h3><ul className="why side-why">{side.map((x) => <li key={x.text}><b>{x.text}</b>{x.words.length > 0 && <p>{x.words.map((w) => <mark key={w} className="m1">{w}</mark>)}</p>}</li>)}</ul></>}
       <h3>왜 프레이밍이 {r.pct}%인가요?</h3>
       {r.why.length ? <>
@@ -185,6 +186,7 @@ export function Breakdown({ title, a, children }: { title: string; /** 언어 �
             <div className="bar"><motion.i className="up" initial={{ width: 0 }} animate={{ width: `${(x.points / max) * 100}%` }} transition={{ type: 'spring', stiffness: 140, damping: 22 }} /></div>
             {(x.desc || x.words.length > 0) && <p>{x.words.length > 0 && x.key !== 'quote' && <>{x.words.slice(0, 4).map((w) => <mark key={w} className="m1">{w}</mark>)} </>}{x.desc}</p>}
           </li>))}</ul></> : <p className="lead">{r.pct < 25 ? '사실 위에 얹은 표현이 거의 없어요.' : '한두 낱말이 아니라 제목 전체의 흐름에서 해석이 느껴져요.'}</p>}
+      </>}
     </>
   )
 }

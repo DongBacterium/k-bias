@@ -12,7 +12,12 @@ export function tiny(f: TinyFile): Tiny {
     return { d, shape }
   }
   const E = mat('e.weight'), dim = E.shape[1]
-  const conv = (['a', 'b', 'c'] as const).map((k, i) => ({ w: mat(`${k}.weight`), b: f.w[`${k}.bias`] as number[], dil: 2 ** i, res: i > 0 }))
+  // 곱할 값이 나란히 놓이도록 [앞뒤 글자][나가는 값][들어오는 값] 차례로 바꿔 둔다. 휴대폰에서 두 배쯤 빨라진다
+  const conv = (['a', 'b', 'c'] as const).map((key, n) => {
+    const { d, shape: [h, inp, k] } = mat(`${key}.weight`), w = new Float32Array(d.length)
+    for (let o = 0; o < h; o++) for (let i = 0; i < inp; i++) for (let j = 0; j < k; j++) w[(j * h + o) * inp + i] = d[(o * inp + i) * k + j]
+    return { w, h, inp, k, b: f.w[`${key}.bias`] as number[], dil: 2 ** n, res: n > 0 }
+  })
   const D = mat('d.weight'), db = f.w['d.bias'] as number[], O = mat('o.weight'), ob = f.w['o.bias'] as number[]
   return (text) => {
     const ids = [...text].slice(0, MAX).map((c) => id.get(c) ?? 1), n = ids.length
@@ -20,11 +25,19 @@ export function tiny(f: TinyFile): Tiny {
     let z = new Float32Array(n * dim), w = dim
     ids.forEach((x, t) => z.set(E.d.subarray(x * dim, (x + 1) * dim), t * dim))
     for (const c of conv) {
-      const [h, inp, k] = c.w.shape, y = new Float32Array(n * h)
-      for (let t = 0; t < n; t++) for (let o = 0; o < h; o++) {
-        let v = c.b[o]
-        for (let j = 0; j < k; j++) { const s = t + (j - 1) * c.dil; if (s < 0 || s >= n) continue; for (let i = 0, p = (o * inp) * k + j, r = s * w; i < inp; i++, p += k, r++) v += c.w.d[p] * z[r] }
-        y[t * h + o] = Math.max(0, v) + (c.res ? z[t * w + o] : 0)
+      const { w: W, h, inp, k } = c, y = new Float32Array(n * h)
+      for (let t = 0; t < n; t++) {
+        const at = t * h
+        for (let o = 0; o < h; o++) y[at + o] = c.b[o]
+        for (let j = 0; j < k; j++) {
+          const s = t + (j - 1) * c.dil; if (s < 0 || s >= n) continue
+          for (let o = 0, p = j * h * inp, r0 = s * w; o < h; o++) {
+            let v0 = 0, v1 = 0, v2 = 0, v3 = 0, r = r0
+            for (let i = 0; i < inp; i += 4, p += 4, r += 4) { v0 += W[p] * z[r]; v1 += W[p + 1] * z[r + 1]; v2 += W[p + 2] * z[r + 2]; v3 += W[p + 3] * z[r + 3] }
+            y[at + o] += v0 + v1 + v2 + v3
+          }
+        }
+        for (let o = 0; o < h; o++) y[at + o] = Math.max(0, y[at + o]) + (c.res ? z[t * w + o] : 0)
       }
       z = y; w = h
     }
