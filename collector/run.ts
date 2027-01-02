@@ -13,6 +13,7 @@ import { EVEN, lean, LEAN_EVAL, LEAN_ID, political, sideOf } from '../src/engine
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
 import { alerts, first } from '../src/engine/front.ts'
+import { bare, common } from '../src/engine/words.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
 
 const out = process.argv[2] ?? 'public/data'
@@ -141,7 +142,7 @@ const median = (x: number[]) => { const s = [...x].sort((a, b) => a - b); const 
 const art = new Map(articles.map((a) => [a.i, a]))
 const grams = (t: string) => { const k = parseTitle(t).clean.replace(/[^가-힣A-Za-z0-9]/g, ''); return new Set(Array.from({ length: Math.max(0, k.length - 1) }, (_, i) => k.slice(i, i + 2))) }
 const share = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, Math.min(a.size, b.size)) }
-const issues: Issue[] = []
+const issues: Issue[] = [], alone = bare(articles.map((a) => a.t))
 for (const c of cluster(docs)) {
   const A = c.map((d) => art.get(d.id)!)
   const outs = new Set(A.map((a) => a.o))
@@ -154,10 +155,7 @@ for (const c of cluster(docs)) {
   const pick = A.map((a, i) => ({ a, c: cost(a, i) })).sort((x, y) => x.c - y.c)[0].a
   const sec = new Map<Section, number>(); for (const a of A) if (a.s !== 'all') sec.set(a.s, (sec.get(a.s) ?? 0) + 1)
   const s = [...sec].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'all'
-  const words = new Map<string, Set<string>>()
-  for (const a of A) for (const w of parseTitle(a.t).clean.split(/[^가-힣A-Za-z0-9.%]+/)) { const u = w.replace(/(에서|으로|까지|부터|은|는|이|가|을|를|의|에|도|로|와|과)$/, ''); if (u.length >= 2) { let z = words.get(u); if (!z) words.set(u, (z = new Set())); z.add(a.o) } }
-  const w = [...words].filter(([, z]) => z.size >= Math.max(2, outs.size * 0.5)).sort((a, b) => b[1].size - a[1].size).slice(0, 6).map(([k]) => k)
-  issues.push({ id: hash(A.map((a) => a.i).sort()[0]), h: parseTitle(pick.t).clean, ho: pick.o, s, a: A.map((a) => a.i), n: outs.size, lo: Math.min(...one), md: median(one), hi: Math.max(...one), d: Math.max(...A.map((a) => a.d)), w })
+  issues.push({ id: hash(A.map((a) => a.i).sort()[0]), h: parseTitle(pick.t).clean, ho: pick.o, s, a: A.map((a) => a.i), n: outs.size, lo: Math.min(...one), md: median(one), hi: Math.max(...one), d: Math.max(...A.map((a) => a.d)), w: common(A, alone) })
 }
 issues.sort((a, b) => b.d - a.d)
 // 이슈 주소가 실행할 때마다 바뀌지 않도록, 기사 절반 이상이 겹치면 예전 번호를 이어 쓴다
