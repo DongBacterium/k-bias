@@ -1,18 +1,20 @@
 {
-  "id": "l6a45-7469-b081",
+  "id": "l6a45-026a-c39d-a669",
   "frame": [
     "frame-large-s0-6a45adac.onnx"
   ],
   "lean": [
-    "lean-large-s0-746945b6.onnx",
-    "lean-large-s1-b08129f5.onnx"
+    "lean-large-s0-026ab040.onnx",
+    "lean-large-s1-c39d60f3.onnx",
+    "lean-large-s2-a6693507.onnx"
   ],
   "pad": 1,
   "ort": "1.31.1",
   "files": {
     "frame-large-s0-6a45adac.onnx": "6a45adacc01b8142e9b95231e3e044f8572658db030af602bcf6008a80ad1957",
-    "lean-large-s0-746945b6.onnx": "746945b618b02e53f264c67be39b96acf77d01f5f947664082d72037a10eb9d3",
-    "lean-large-s1-b08129f5.onnx": "b08129f569b0bfe2ff2dd3b160211812c7d4c30557bb4aef6ba40d85104105dd",
+    "lean-large-s0-026ab040.onnx": "026ab040d1dba10655e841e97aeb254d8c06ab2e5bba240f6a7fe57be6cd2580",
+    "lean-large-s1-c39d60f3.onnx": "c39d60f356225d2403a95f25d35c93d84b6411573044121fbe07a5d386143f1b",
+    "lean-large-s2-a6693507.onnx": "a66935076bf1c4cee817be8d51ac6a367537afdab6fc2769aa8629e115a88c20",
     "vocab.txt": "0645b9613784a5ae1305e9a89dd4e9058d91b242a626ede7663092df1708a646"
   },
   "eval": {
@@ -25,24 +27,25 @@
       "rho": 0.868
     },
     "lean": {
-      "n": 346,
-      "train": 1728,
-      "pair": 0.952,
-      "ok": 0.869,
-      "wrong": 0.04,
-      "same": 0.824
+      "n": 293,
+      "train": 2641,
+      "pair": 0.982,
+      "ok": 0.815,
+      "wrong": 0,
+      "same": 0.86,
+      "say": 92
     }
   },
   "check": [
     {
       "t": "국힘 \"이재명 정권의 오만, 국민이 심판할 것\"",
       "p": 41,
-      "l": 42
+      "l": 43
     },
     {
       "t": "민주 \"국힘, 내란 세력과 결별해야\" 맹폭",
       "p": 41,
-      "l": -35
+      "l": -41
     },
     {
       "t": "결국 터졌다…버스요금 폭탄에 서민만 피눈물",
@@ -62,7 +65,7 @@
     {
       "t": "장동혁 \"이 대통령, 지금 하는 일이 딱 패륜\"",
       "p": 63,
-      "l": 52
+      "l": 51
     }
   ]
 }

@@ -449,7 +449,7 @@ function About({ wide, v }: { wide: boolean; v: View }) {
         <p>실제 기사 제목 {((e.train ?? 0) + (e.n ?? 0)).toLocaleString()}개를 언론사를 가린 채 AI가 6단계로 읽고 기준을 만들었어요. {e.n ? `그중 학습에 쓰지 않은 ${e.n}개로 확인했어요.` : '지금은 새로 들어온 기사로 시험지를 다시 만들고 있어요.'}</p>
         {e.n ? <div className="stats"><div><b>{Math.round((e.within1 ?? 0) * 100)}%</b><span>6단계 중 한 단계 안으로 맞힌 비율</span></div><div><b>{Math.round((e.auc2 ?? 0) * 100)}%</b><span>두 제목 중 해석을 얹은 쪽을 맞힌 비율</span></div><div><b>±{Math.round(e.mae ?? 0)}%p</b><span>평균 오차</span></div></div> : null}
         {le.n ? <><p>좌우는 정치 제목 {(le.train + le.n).toLocaleString()}개로 만들고, 그중 따로 떼어 둔 {le.n}개로 확인했어요.</p>
-          <div className="stats"><div><b>{Math.round(le.pair * 100)}%</b><span>좌편향과 우편향 제목을 나란히 두고 방향을 맞힌 비율</span></div><div><b>{Math.round(le.ok * 100)}%</b><span>기울었다고 말했을 때 맞은 비율</span></div><div><b>{Math.round(le.wrong * 100)}%</b><span>방향을 거꾸로 말한 비율</span></div></div></> : null}
+          <div className="stats"><div><b>{Math.round(le.pair * 100)}%</b><span>좌편향과 우편향 제목을 나란히 두고 방향을 맞힌 비율</span></div><div><b>{Math.round(le.ok * 100)}%</b><span>기울었다고 말했을 때 맞은 비율</span></div><div>{le.say ? <><b>{Math.round(le.wrong * le.say)}개</b><span>기울었다고 말한 {le.say}개 중 방향을 거꾸로 말한 제목</span></> : <><b>{Math.round(le.wrong * 100)}%</b><span>방향을 거꾸로 말한 비율</span></>}</div></div></> : null}
         <p>사람 전문가가 검증한 값은 아직 아니에요. 그래서 몇 %p 차이보다는 나란히 놓고 비교하는 데 쓰는 게 좋아요.</p>
         <h2>이런 건 못 재요</h2>
         <ul className="plainlist"><li><b>사실 여부</b><span>담백한 제목도 틀릴 수 있어요.</span></li><li><b>빠진 내용</b><span>무엇을 쓰지 않았는지는 제목만으로 알 수 없어요.</span></li><li><b>비꼬는 말</b><span>반어나 말장난은 자주 놓쳐요.</span></li></ul>
