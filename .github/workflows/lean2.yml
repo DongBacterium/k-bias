@@ -16,16 +16,19 @@ jobs:
           - { task: lean, model: large, run: s0 }
           - { task: lean, model: large, run: s1 }
           - { task: lean, model: large, run: s2 }
+          - { task: lean, model: kf, run: s0 }
+          - { task: lean, model: kf, run: s1 }
+          - { task: lean, model: kf, run: s2 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scikit-learn scipy onnx onnxruntime
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q sentencepiece protobuf transformers scikit-learn scipy onnx onnxruntime
       - working-directory: research
         run: |
           mkdir -p o
-          python big.py ${{ matrix.task }} klue/roberta-${{ matrix.model }} ${{ matrix.run }} o
+          python big.py ${{ matrix.task }} ${{ matrix.model == 'kf' && 'kakaobank/kf-deberta-base' || format('klue/roberta-{0}', matrix.model) }} ${{ matrix.run }} o
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.task }}-${{ matrix.model }}-${{ matrix.run }}", path: research/o }

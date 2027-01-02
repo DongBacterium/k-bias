@@ -4,7 +4,7 @@
 import sys, json, random, re, os, glob, numpy as np, torch
 from transformers import AutoModel, AutoTokenizer, get_linear_schedule_with_warmup
 from sklearn.model_selection import GroupKFold
-task, name, run, out = sys.argv[1:5]; os.makedirs(out, exist_ok=True); tag = f'{task}-{name.split("-")[-1]}-{run}'
+task, name, run, out = sys.argv[1:5]; os.makedirs(out, exist_ok=True); tag = f'{task}-{"kf" if "deberta" in name else name.split("-")[-1]}-{run}'
 big = 'large' in name; LR, BS = (1e-5 if big else 3e-5), 16
 seed = int(run[1:]) + (100 if run[0] == 's' else 0); random.seed(seed); np.random.seed(seed); torch.manual_seed(seed); torch.set_num_threads(4)
 tok = AutoTokenizer.from_pretrained(name)
