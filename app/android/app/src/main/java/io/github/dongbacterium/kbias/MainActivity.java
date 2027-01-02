@@ -1,16 +1,26 @@
 package io.github.dongbacterium.kbias;
 
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AppCompatDelegate;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
     static final String SITE = "https://dongbacterium.github.io/k-bias/";
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        // 오래된 웹뷰는 어두운 화면을 몰라 글은 밝게, 바탕은 어둡게 나온다. 그때는 모두 밝게 둔다
+        if (webView() < 105) AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
+        super.attachBaseContext(base);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,6 +37,14 @@ public class MainActivity extends BridgeActivity {
             }
         });
         if (savedInstanceState == null) open(getIntent());
+    }
+
+    private static int webView() {
+        try {
+            return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]);
+        } catch (RuntimeException e) {
+            return 999;
+        }
     }
 
     @Override
