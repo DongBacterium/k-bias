@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, MotionConfig, useDragControls, useMotionValue, useTransform } from 'motion/react'
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { breaking, H, hot, reach, sides, type Sides } from '../engine/front.ts'
+import { breaking, H, hot, oneWay, oneWays, reach, sides, type Sides } from '../engine/front.ts'
 import { levelOf, LEVELS, sideOf } from '../engine/scale.ts'
 import type { Article, Issue } from '../engine/types.ts'
 import { parseTitle } from '../engine/normalize.ts'
@@ -165,7 +165,7 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
   const brk = useMemo(() => part ? { only: part.only, list: part.brk.map((i) => v.art.get(i)).filter((a): a is Article => !!a) } : breaking(v), [v, part])
   const split = useMemo(() => sides(v)[0], [v]), top = useMemo(() => one(part?.top) ?? hot(v).find((x) => x.id !== split?.x.id), [v, split])
   const list = useMemo(() => by === 'lr' ? sides(v).map((s) => s.x).filter((x) => !sec || x.s === sec) : v.feed.issues.filter((x) => (!sec || x.s === sec) && (by !== 'gap' || x.n >= 3)).sort((a, b) => by === 'new' ? b.d - a.d : by === 'gap' ? (b.hi - b.lo) - (a.hi - a.lo) : reach(v, b) - reach(v, a)).filter((x) => !part || x.a.every((i) => v.art.has(i))), [v, sec, by])
-  const outs = Object.keys(v.feed.outlets).length
+  const outs = Object.keys(v.feed.outlets).length, tilted = useMemo(() => by === 'lr' ? oneWays(v).filter((o) => !sec || o.x.s === sec) : [], [v, sec, by])
   return (
     <div className="page">
       <HomeHead wide={wide} />
@@ -185,10 +185,11 @@ function Home({ v, wide }: { v: View; wide: boolean }) {
       <AlertCard />
 
       <h2>같은 사건, 다르게 쓴 제목</h2>
-      <div className="filters"><Chips id="sec" value={sec} onChange={(s) => { setSec(s); setMore(20) }} items={SECTIONS} /><Seg id="by" value={by} onChange={setBy} items={[['n', '많이 보도'], ['lr', '좌우 갈림'], ['gap', '표현 갈림'], ['new', '최신']]} /></div>
+      <div className="filters"><Chips id="sec" value={sec} onChange={(s) => { setSec(s); setMore(20) }} items={SECTIONS} /><Seg id="by" value={by} onChange={setBy} items={[['n', '많이 보도'], ['lr', '좌우 비교'], ['gap', '표현 갈림'], ['new', '최신']]} /></div>
       <p className="note">{by === 'lr' ? '왼쪽과 오른쪽으로 읽히는 제목이 함께 나온 정치 이슈예요.' : '숫자는 프레이밍의 가운데 값, 점 하나는 언론사 한 곳이에요.'}</p>
       <div className="list">{list.slice(0, more).map((x, i) => <IssueRow key={x.id} v={v} x={x} i={i} />)}</div>
       {!list.length && !part && <div className="empty"><p>{by === 'lr' ? '지금은 좌우로 갈린 이슈가 없어요.' : '지금은 여러 곳이 함께 다룬 이슈가 없어요.'}</p></div>}
+      {tilted.length > 0 && <><h2>한쪽으로만 읽히는 이슈</h2><p className="note">여러 곳이 다뤘지만 제목이 거의 다 한쪽으로 읽혀요. 다른 쪽 설명은 기사 안에서 찾아보세요.</p><div className="list">{tilted.slice(0, 10).map((o, i) => <IssueRow key={o.x.id} v={v} x={o.x} i={i} />)}</div></>}
       {part ? <div className="sk" style={{ height: 120 }} /> : list.length > more && <Tap className="btn sub" onClick={() => setMore(more + 20)}>더 보기</Tap>}
     </div>
   )
@@ -420,6 +421,7 @@ function IssuePage({ v, x, wide }: { v: View; x?: Issue; wide: boolean }) {
   const [sel, setSel] = useState<string | null>(null), [pick, setPick] = useState<'t' | 'p'>('t'), name = (o: string) => v.feed.outlets[o]?.name ?? o
   const t = useMemo(() => (x ? tilts(v, x) : []), [v, x]), hasT = t.length >= 2, m = hasT ? pick : 'p'
   const d = useMemo(() => (!x ? [] : m === 't' ? t : dots(v, x)), [v, x, t, m])
+  const one = useMemo(() => x ? oneWay(v, x) : null, [v, x])
   useEffect(() => setSel(null), [x?.id, m])
   if (!x) return null
   const A = x.a.map((i) => v.art.get(i)).filter((a): a is Article => !!a).sort((a, b) => m === 't' ? (a.l ?? 999) - (b.l ?? 999) : a.p - b.p)
@@ -431,6 +433,7 @@ function IssuePage({ v, x, wide }: { v: View; x?: Issue; wide: boolean }) {
         <h1 className="iss">{glue(x.h)}</h1>
         <p className="lead">{x.n}곳이 보도했어요 · {ago(x.d)} · 가장 담백한 편인 {name(x.ho)} 제목이에요</p>
         <div className="card pad">{hasT && <Seg id={`is-${wide}`} value={m} onChange={setPick} items={[['t', '좌우 기울기'], ['p', '프레이밍']]} />}<Strip key={m} big tilt={m === 't'} items={d} names={name} sel={sel ?? d[d.length - 1]?.o} onSel={setSel} /></div>
+        {one && <p className="card pad oneway"><b>{one.n}곳 가운데 {one.k}곳 제목이 {one.side === 'L' ? '왼쪽' : '오른쪽'}으로 읽혀요</b><span>{one.side === 'L' ? '오른쪽' : '왼쪽'}으로 읽히는 제목은 없었어요. 한쪽 말만 옮긴 제목이 많을 수 있으니, 다른 쪽 설명은 기사 안에서 확인해 보세요.</span></p>}
         {three.length >= 2 && <><h2>좌·중·우 제목 비교</h2><div className="three">{three.map(([k, a]) => <Tap key={k} scale={0.98} className="card" onClick={() => go(`/a/${a.i}`)}><b className="sidet">{tiltText(a.l!)}</b><span className="ttl"><Marked title={a.t} a={a} /></span><span className="meta">{name(a.o)}<i />프레이밍 {a.p}%</span></Tap>)}</div></>}
         {x.w.length > 1 && <><h2>여러 곳이 함께 쓴 말</h2><div className="words">{x.w.map((w) => <Tap key={w} scale={0.95} aria-label={`${w} 기사 모두 보기`} onClick={() => findFor(w)}>{w}</Tap>)}</div></>}
         <h2>제목 {A.length}개 나란히 보기</h2>

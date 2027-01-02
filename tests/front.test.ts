@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { breaking, first, hot, look, reach, sides } from '../src/engine/front.ts'
+import { breaking, first, hot, look, oneWay, reach, sides } from '../src/engine/front.ts'
 import type { Article, Feed, Issue } from '../src/engine/types.ts'
 
 const at = Date.UTC(2027, 0, 2), word = (k: number) => String.fromCharCode(0xac00 + (k * 977) % 11000)
@@ -16,4 +16,12 @@ test('첫 화면용 작은 피드로 그린 것과 전체로 그린 것이 같�
   assert.equal(P.top, hot(v).find((x) => x.id !== P.split)!.id)
   const six = [...issues].sort((a, b) => reach(v, b) - reach(v, a)).slice(0, 6)
   for (const x of six) { assert.ok(w.feed.issues.some((y) => y.id === x.id)); assert.ok(x.a.every((i) => w.art.has(i))) }
+})
+
+test('제목이 거의 다 한쪽으로 읽히는 이슈를 좌우 같은 기준으로 찾는다', () => {
+  const make = (l: number[]) => { const a = l.map((l, k): Article => ({ i: `w${k}`, o: `p${k}`, t: '', u: '', d: at, p: 10, s: 'politics', l })), x = { ...issues[0], a: a.map((y) => y.i), n: a.length }; return oneWay(look({ ...feed, articles: a, issues: [x] }), x) }
+  for (const s of [1, -1]) {
+    const g = make([40, 35, 25, 22, 0].map((l) => l * s)); assert.equal(g?.side, s > 0 ? 'R' : 'L'); assert.equal(g?.k, 4); assert.equal(g?.n, 5)
+    assert.equal(make([40, 35, 25, 22, -30].map((l) => l * s)), null); assert.equal(make([40, 35, 25, 0, 0, 0].map((l) => l * s)), null); assert.equal(make([40, 35, 25, 22].map((l) => l * s)), null)
+  }
 })

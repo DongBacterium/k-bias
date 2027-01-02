@@ -2,7 +2,7 @@
  * 첫 화면에 무엇을 보여 줄지 고른다. 화면과 수집기가 같은 기준을 쓴다:
  * 수집기는 첫 화면에 필요한 기사만 담은 작은 파일(first.json)을 함께 만들고, 화면은 그것부터 그린 뒤 나머지를 받는다.
  */
-import { EVEN } from './scale.ts'
+import { EVEN, sideOf } from './scale.ts'
 import type { Article, Feed, Issue } from './types.ts'
 
 export interface Look { feed: Feed; art: Map<string, Article>; issueOf: Map<string, Issue> }
@@ -27,6 +27,20 @@ export const sides = (v: Look): Sides[] => v.feed.issues.flatMap((x) => {
   const A = x.a.map((i) => v.art.get(i)).filter((a): a is Article => a?.l !== undefined).sort((a, b) => a.l! - b.l!), l = A[0], r = A[A.length - 1]
   return l && r && l.o !== r.o && l.l! <= -EVEN && r.l! >= EVEN ? [{ x, l, r }] : []
 }).sort((a, b) => gap(v, b) - gap(v, a))
+
+/** 이슈 안에서 언론사마다 하나: 그 언론사 정치 제목들의 좌우 기울기 가운데 값 */
+export function tilts(v: Look, x: Issue) {
+  const by = new Map<string, number[]>()
+  for (const i of x.a) { const a = v.art.get(i); if (a?.l !== undefined) by.set(a.o, [...(by.get(a.o) ?? []), a.l]) }
+  return [...by].map(([o, s]) => { s.sort((a, b) => a - b); const m = s.length >> 1; return { o, n: s.length, p: s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2) } }).sort((a, b) => a.p - b.p)
+}
+/** 다섯 곳 넘게 다뤘는데 제목이 거의 다 한쪽으로만 읽히고 반대쪽은 하나도 없는 정치 이슈. 좌우에 같은 기준을 쓴다 */
+export interface OneWay { x: Issue; side: 'L' | 'R'; /** 그쪽으로 읽힌 언론사 수 */ k: number; /** 정치 제목을 낸 언론사 수 */ n: number }
+export function oneWay(v: Look, x: Issue): OneWay | null {
+  const A = x.a.flatMap((i) => v.art.get(i)?.l ?? []), L = A.some((l) => sideOf(l) === 'L'), t = tilts(v, x), n = t.length, k = t.filter((y) => sideOf(y.p) !== 'M').length
+  return n >= 5 && !(L && A.some((l) => sideOf(l) === 'R')) && k >= n * 0.7 ? { x, side: L ? 'L' : 'R', k, n } : null
+}
+export const oneWays = (v: Look): OneWay[] => v.feed.issues.flatMap((x) => oneWay(v, x) ?? []).sort((a, b) => reach(v, b.x) - reach(v, a.x))
 
 /** 방금 들어온 속보. 세 시간 안에 속보가 넉넉하면 속보만, 새벽처럼 뜸하면 여러 곳이 다룬 새 기사도 함께 고른다 */
 export function breaking(v: Look): { only: boolean; list: Article[] } {
