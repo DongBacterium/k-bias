@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { lean, leanFeatures, mentions, political } from '../src/engine/lean.ts'
-const rows = ['lean', 'lean_test', 'lean_test2'].flatMap((f) => readFileSync(`research/${f}.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { title: string; lean: number; d?: string }))
+const rows = ['lean', 'lean_test', 'lean_test2', 'lean_test3'].flatMap((f) => readFileSync(`research/${f}.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { title: string; lean: number; d?: string }))
 
 test('두 진영을 맞바꾸면 모든 제목에서 크기는 같고 방향만 바뀐다', () => {
   let n = 0
@@ -29,4 +29,9 @@ test('비슷한 이름을 헷갈리지 않는다', () => {
 test('동명이인과 방송 진행자를 정치인으로 읽지 않는다', () => {
   for (const t of ['새내기 DJ 이엘에게 신신당부', '"CES혁신상에 대통령표창"…세라젬', '김재원, 삼성서울병원에 5000만원', '쿠바 공습 본 金, ICBM 실전배치 공개']) assert.equal(lean(t), null, t)
   assert.notEqual(lean('민주 지도부, DJ·노무현 묘역 참배'), null)
+})
+test('둘을 함께 부르는 말은 한쪽으로 읽지 않고, 낱말 속 나라 이름에 속지 않는다', () => {
+  for (const t of ['양극단으로만 이끌리는 與野', '與·野, 일몰법 합의']) assert.equal(mentions(t).length, 0, t)
+  assert.ok(political('계엄의 주요 원인도 민주당의 잇단 탄핵 발의').length > 0); assert.equal(political('인도 여당, 총선 승리').length, 0)
+  assert.equal(mentions('친여 유튜버 논란')[0].camp, 'L')
 })
