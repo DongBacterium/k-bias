@@ -21,6 +21,7 @@ jobs:
         run: |
           ls -la o o/tok
           python3 -c "import json; v=json.load(open('o/tok/tokenizer.json'))['model']['vocab']; open('o/vocab.txt','w').write('\n'.join(sorted(v,key=v.get)))"
+          pip install -q onnx; for f in o/*.onnx; do python3 conv.py s7 $f t.onnx && mv t.onnx $f; done   # VNNI가 없는 CPU에서도 같은 값이 나오게 한다
           cd o; for f in *.onnx; do mv $f ${f%.onnx}-$(sha256sum $f | cut -c1-8).onnx; done; sha256sum *.onnx vocab.txt > sums.txt; cat sums.txt; cd ..
           gh release view model >/dev/null 2>&1 || gh release create model --title '채점용 언어 모델' --notes 'KLUE-RoBERTa(CC BY-SA 4.0)를 이 저장소의 채점 자료로 추가 학습하고 8비트로 줄인 모델. 수집기가 내려받아 쓴다. 이 모델도 CC BY-SA 4.0으로 공개한다.' --latest=false
           gh release upload model o/*.onnx o/vocab.txt --clobber
