@@ -108,10 +108,12 @@ const per = new Map<string, number>(), stay = [...byId.values()].sort((a, b) => 
 byId.clear(); for (const a of stay) byId.set(a.i, a)
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
 const big = await loadBig(process.env.BIG_DIR), engine = big ? `big/${big.id}` : `${MODEL_ID}/${LEAN_ID}`
-const set = (a: Article, p: number, l: number | null) => { a.p = p; delete a.w; delete a.y; if (l === null) delete a.l; else a.l = l }
+const set = (a: Article, p: number, l: number | null) => { if (a.p !== p || (a.l ?? null) !== l || was.get(a.i) !== a.t) { delete a.w; delete a.y } a.p = p; if (l === null) delete a.l; else a.l = l }
+// 이름표나 제목 다듬는 규칙을 고치면 이미 잰 제목도 다시 잰다
+const rules = hash(['actors', 'lean', 'normalize'].map((f) => readFileSync(new URL(`../src/engine/${f}.ts`, import.meta.url), 'utf8')).join()).slice(0, 4)
 if (big) {
   // 이미 잰 제목은 다시 재지 않는다
-  const todo = [...byId.values()].filter((a) => prev?.m !== engine || was.get(a.i) !== a.t), t0 = Date.now()
+  const todo = [...byId.values()].filter((a) => prev?.m !== engine || prev.r !== rules || was.get(a.i) !== a.t), t0 = Date.now()
   const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => set(a, r[k].p, r[k].l)); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
   // 점수를 만든 말 찾기는 오래 걸리므로, 새 기사부터 정해진 시간만큼만 하고 나머지는 다음번에 잇는다. 속보가 늦어지지 않게 한다
   const ask = [...byId.values()].filter((a) => !a.w && (a.p >= 25 || Math.abs(a.l ?? 0) >= EVEN)).sort((a, b) => b.d - a.d), t1 = Date.now(); let done = 0
@@ -162,7 +164,7 @@ for (const x of [...issues].sort((a, b) => b.a.length - a.a.length)) {
 
 const outlets: Feed['outlets'] = {}
 for (const o of OUTLETS) if (articles.some((a) => a.o === o.id)) outlets[o.id] = { name: o.name, type: o.type, home: o.home }
-const feed: Feed = { v: 1, at: now, m: engine, e: big?.eval ?? { frame: MODEL_EVAL, lean: LEAN_EVAL }, outlets, articles, issues }
+const feed: Feed = { v: 1, at: now, m: engine, r: rules, e: big?.eval ?? { frame: MODEL_EVAL, lean: LEAN_EVAL }, outlets, articles, issues }
 
 let daily: Daily = read<Daily>('daily.json') ?? { v: 1, days: {} }
 const count = (a: Article) => {
