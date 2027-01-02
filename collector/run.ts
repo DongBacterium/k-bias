@@ -15,7 +15,7 @@ import { parseTitle, decode } from '../src/engine/normalize.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
 
 const out = process.argv[2] ?? 'public/data'
-const fx = process.argv.indexOf('--fixture')
+const fx = process.argv.indexOf('--fixture'), WHY_MS = 60e3
 mkdirSync(out, { recursive: true })
 /** 한국 시각에 GMT라고 적어 보내는 피드 */
 const KST_AS_GMT = new Set(['https://rss.nocutnews.co.kr/nocutnews.xml'])
@@ -110,9 +110,13 @@ if (big) {
   // 이미 잰 제목은 다시 재지 않는다
   const todo = [...byId.values()].filter((a) => prev?.m !== engine || was.get(a.i) !== a.t), t0 = Date.now()
   const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => set(a, r[k].p, r[k].l)); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
-  // 점수를 만든 말 찾기는 오래 걸리므로 새 기사부터 나눠서 한다
-  const ask = [...byId.values()].filter((a) => !a.w && (a.p >= 25 || Math.abs(a.l ?? 0) >= EVEN)).sort((a, b) => b.d - a.d).slice(0, 400), t1 = Date.now()
-  const e = await big.explain(ask.map((a) => a.t), ask.map((a) => ({ p: a.p, l: a.l ?? null }))); ask.forEach((a, k) => { a.w = e[k].w; if (e[k].v.length) a.y = e[k].v }); console.log(`이유 찾기 ${ask.length}개, ${Date.now() - t1}ms`)
+  // 점수를 만든 말 찾기는 오래 걸리므로, 새 기사부터 정해진 시간만큼만 하고 나머지는 다음번에 잇는다. 속보가 늦어지지 않게 한다
+  const ask = [...byId.values()].filter((a) => !a.w && (a.p >= 25 || Math.abs(a.l ?? 0) >= EVEN)).sort((a, b) => b.d - a.d), t1 = Date.now(); let done = 0
+  while (done < ask.length && Date.now() - t1 < WHY_MS) {
+    const part = ask.slice(done, done + 24), e = await big.explain(part.map((a) => a.t), part.map((a) => ({ p: a.p, l: a.l ?? null })))
+    part.forEach((a, k) => { a.w = e[k].w; if (e[k].v.length) a.y = e[k].v }); done += part.length
+  }
+  console.log(`이유 찾기 ${done}/${ask.length}개, ${Date.now() - t1}ms`)
 } else for (const a of byId.values()) set(a, score(a.t).pct, lean(a.t))
 const known = [...byId.values()].flatMap((a) => { const h = hint(a.u), c = h === 'etc' ? h : a.s !== 'all' ? a.s : h ?? (leisure(a.t) ? 'etc' as const : null); return c ? [{ t: a.t, c }] : [] })
 const guess = learn(known)
