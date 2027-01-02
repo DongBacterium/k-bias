@@ -11,4 +11,4 @@ test('말은 비슷해도 다른 나라의 일은 묶지 않는다', () => {
   assert.equal(of(8), of(9))
 })
 test('나라 이름을 줄여 써도 알아본다', () => { assert.deepEqual(lands('北 김정은'), lands('북한')); assert.deepEqual(lands('美, 이란 공습'), lands('이란 공격한 미국')); assert.deepEqual(lands('여야, 예산안 합의'), []) })
-test('방송 편성 글은 기사로 싣지 않는다', () => { for (const t of ['[모닝와이드] 오늘의 주요뉴스', '[뉴스광장 2부 헤드라인]', '이 시각 고속도로', '오늘의 날씨 - 오전 (2027년 01월 02일)']) assert.equal(parseTitle(t).kind, 'notice', t); assert.equal(parseTitle('[오늘 날씨] 새해 첫 주말도 강추위…내일 밤 수도권 눈').kind, 'news') })
+test('방송 편성 글은 기사로 싣지 않는다', () => { for (const t of ['[모닝와이드] 오늘의 주요뉴스', '[뉴스광장 2부 헤드라인]', '이 시각 고속도로', '1월 1일 뉴스TOP10 클로징', '오늘의 날씨 - 오전 (2027년 01월 02일)']) assert.equal(parseTitle(t).kind, 'notice', t); assert.equal(parseTitle('[오늘 날씨] 새해 첫 주말도 강추위…내일 밤 수도권 눈').kind, 'news') })
