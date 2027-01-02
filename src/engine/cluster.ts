@@ -34,7 +34,7 @@ type Vec = Map<string, number>
 const norm = (v: Vec) => { let s = 0; for (const x of v.values()) s += x * x; const n = Math.sqrt(s) || 1; for (const [k, x] of v) v.set(k, x / n); return v }
 const dot = (a: Vec, b: Vec) => { if (a.size > b.size) [a, b] = [b, a]; let s = 0; for (const [k, x] of a) { const y = b.get(k); if (y) s += x * y } return s }
 
-export function cluster(docs: Doc[], opt = { join: 0.36, merge: 0.46, hours: 30 }): Doc[][] {
+export function cluster(docs: Doc[], opt = { join: 0.36, merge: 0.46, again: 0.42, hours: 30 }): Doc[][] {
   const raw = docs.map((d) => tokens(d.title, d.body))
   const df = new Map<string, number>()
   for (const v of raw) for (const k of v.keys()) df.set(k, (df.get(k) ?? 0) + 1)
@@ -43,9 +43,7 @@ export function cluster(docs: Doc[], opt = { join: 0.36, merge: 0.46, hours: 30 
   const land = docs.map((d) => lands(d.title))
   type C = { sum: Vec; cen: Vec; idx: number[]; t: number; land: Map<number, number>; told: number }
   const visit = (c: C, l: number[]) => { if (l.length) c.told++; for (const x of l) c.land.set(x, (c.land.get(x) ?? 0) + 1) }
-  // 둘 다 나라를 말하는데, 한쪽이 주로 말하는 나라가 다른 쪽에 없으면 비슷한 정도를 깎는다
   const main = (c: C) => [...c.land].filter(([, n]) => n >= c.told * 0.25).map(([x]) => x)
-  const apart = (a: number[], b: number[]) => (a.length && b.length && !a.some((x) => b.includes(x)) ? 0.6 : 1)
   const cs: C[] = []
   const inv = new Map<string, Set<number>>()
   const order = docs.map((_, i) => i).sort((a, b) => docs[a].date - docs[b].date)
@@ -71,5 +69,35 @@ export function cluster(docs: Doc[], opt = { join: 0.36, merge: 0.46, hours: 30 
     if (!A.idx.length || !B.idx.length || A.idx.length + B.idx.length < 3 || Math.abs(A.t - B.t) > opt.hours * 3600e3) continue
     if (dot(A.cen, B.cen) * apart(main(A), main(B)) > opt.merge) { for (const [k, x] of B.sum) A.sum.set(k, (A.sum.get(k) ?? 0) + x); for (const i of B.idx) visit(A, land[i]); A.idx.push(...B.idx); A.t = Math.max(A.t, B.t); B.idx = []; refresh(A) }
   }
-  return cs.filter((c) => c.idx.length).map((c) => c.idx.map((i) => docs[i]).sort((x, y) => y.date - x.date))
+  return again(cs.filter((c) => c.idx.length).map((c) => c.idx.map((i) => docs[i])), opt.again, opt.hours).map((c) => c.sort((x, y) => y.date - x.date))
+}
+
+// 둘 다 나라를 말하는데, 한쪽이 주로 말하는 나라가 다른 쪽에 없으면 비슷한 정도를 깎는다
+const apart = (a: number[], b: number[]) => (a.length && b.length && !a.some((x) => b.includes(x)) ? 0.6 : 1)
+/**
+ * 묶음이 커지면 말이 퍼져서, 늦게 생긴 작은 묶음과 같은 사건인데도 멀어 보인다.
+ * 기사 대신 묶음을 세어 낱말 무게를 다시 정하고, 제목만으로 묶음끼리 한 번 더 견준다.
+ */
+export function again(groups: Doc[][], min = 0.42, hours = 30): Doc[][] {
+  let G = groups
+  for (let round = 0; round < 3; round++) {
+    const L = G.filter((c) => c.length >= 2), cd = new Map<string, number>()
+    const info = L.map((c) => {
+      const v: Vec = new Map(), land = new Map<number, number>(); let told = 0
+      for (const d of c) { for (const [k, w] of tokens(d.title)) if (k[0] !== '#' && w === 1) v.set(k, (v.get(k) ?? 0) + 1 / c.length); const l = lands(d.title); if (l.length) told++; for (const x of l) land.set(x, (land.get(x) ?? 0) + 1) }
+      for (const k of v.keys()) cd.set(k, (cd.get(k) ?? 0) + 1)
+      return { c, v, t: Math.max(...c.map((d) => d.date)), land: [...land].filter(([, n]) => n >= told * 0.25).map(([x]) => x) }
+    })
+    for (const x of info) { for (const [k, w] of x.v) x.v.set(k, w * Math.log(L.length / cd.get(k)!)); norm(x.v) }
+    const pairs: [number, number, number][] = [], used = new Set<Doc[]>()
+    for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
+      if (Math.abs(info[a].t - info[b].t) > hours * 3600e3) continue
+      const s = dot(info[a].v, info[b].v) * apart(info[a].land, info[b].land); if (s > min + round * 0.03) pairs.push([s, a, b])
+    }
+    const made: Doc[][] = []
+    for (const [, a, b] of pairs.sort((p, q) => q[0] - p[0])) if (!used.has(L[a]) && !used.has(L[b])) { used.add(L[a]).add(L[b]); made.push([...L[a], ...L[b]]) }
+    if (!made.length) break
+    G = [...G.filter((c) => !used.has(c)), ...made]
+  }
+  return G
 }
