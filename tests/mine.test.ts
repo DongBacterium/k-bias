@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Article } from '../src/engine/types.ts'
-const { mine, others } = await import('../src/ui/mine.ts')
+import { mine, others } from '../src/ui/balance.ts'
 const S = (l: number | undefined, k: number) => ({ i: `s${k}`, o: 'a', p: 20, l, d: Date.now() })
 test('한쪽 제목을 더 많이 봤을 때만 그렇게 말한다', () => {
   assert.equal(mine([40, 50, 30, 0].map(S)).side, 'R'); assert.equal(mine([-40, -50, -30, 0, 25].map(S)).side, 'L')

@@ -9,7 +9,7 @@ import { loadBig } from './big.ts'
 import { getFeed, parseFeed, robotsAllows, type RawItem } from './fetch.ts'
 import { hint, learn, leisure } from './section.ts'
 import { levelOf, MODEL_EVAL, MODEL_ID, score } from '../src/engine/score.ts'
-import { EVEN, lean, LEAN_EVAL, LEAN_ID, sideOf } from '../src/engine/lean.ts'
+import { EVEN, lean, LEAN_EVAL, LEAN_ID, political, sideOf } from '../src/engine/lean.ts'
 import { cluster } from '../src/engine/cluster.ts'
 import { parseTitle, decode } from '../src/engine/normalize.ts'
 import type { Article, Daily, Feed, Issue, Status } from '../src/engine/types.ts'
@@ -109,11 +109,13 @@ byId.clear(); for (const a of stay) byId.set(a.i, a)
 // 점수 모델이 바뀌었을 수 있으니 남아 있는 기사도 다시 매긴다
 const big = await loadBig(process.env.BIG_DIR), engine = big ? `big/${big.id}` : `${MODEL_ID}/${LEAN_ID}`
 const set = (a: Article, p: number, l: number | null) => { if (a.p !== p || (a.l ?? null) !== l || was.get(a.i) !== a.t) { delete a.w; delete a.y } a.p = p; if (l === null) delete a.l; else a.l = l }
-// 이름표나 제목 다듬는 규칙을 고치면 이미 잰 제목도 다시 잰다
-const rules = hash(['actors', 'lean', 'normalize'].map((f) => readFileSync(new URL(`../src/engine/${f}.ts`, import.meta.url), 'utf8')).join()).slice(0, 4)
+// 제목 다듬는 규칙을 고치면 모두, 진영 이름표를 고치면 정치 제목만 다시 잰다
+const print = (...f: string[]) => hash(f.map((x) => readFileSync(new URL(`../src/engine/${x}.ts`, import.meta.url), 'utf8')).join()).slice(0, 4)
+const rules = `${print('normalize')}.${print('actors', 'lean')}`, [r0, r1] = rules.split('.'), [q0, q1] = (prev?.r ?? r0).split('.')
+const stale = (a: Article) => prev?.m !== engine || q0 !== r0 || (q1 !== r1 && (a.l !== undefined || political(parseTitle(a.t).clean).length > 0))
 if (big) {
   // 이미 잰 제목은 다시 재지 않는다
-  const todo = [...byId.values()].filter((a) => prev?.m !== engine || prev.r !== rules || was.get(a.i) !== a.t), t0 = Date.now()
+  const todo = [...byId.values()].filter((a) => stale(a) || was.get(a.i) !== a.t), t0 = Date.now()
   const r = await big.score(todo.map((a) => a.t)); todo.forEach((a, k) => set(a, r[k].p, r[k].l)); console.log(`큰 모델로 ${todo.length}개 채점, ${Date.now() - t0}ms`)
   // 점수를 만든 말 찾기는 오래 걸리므로, 새 기사부터 정해진 시간만큼만 하고 나머지는 다음번에 잇는다. 속보가 늦어지지 않게 한다
   const ask = [...byId.values()].filter((a) => !a.w && (a.p >= 25 || Math.abs(a.l ?? 0) >= EVEN)).sort((a, b) => b.d - a.d), t1 = Date.now(); let done = 0
